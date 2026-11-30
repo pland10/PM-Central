@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatAddress, formatCurrency } from "@/lib/format";
-import { requireAccess } from "@/lib/access/access";
+import { getDataView, requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +20,8 @@ export default async function PortfolioDetail({
   params: Promise<{ id: string }>;
 }) {
   await requireAccess("portfolios");
+  await requireAccess("data.ownerNames");
+  const view = await getDataView();
   const { id } = await params;
   const pf = await prisma.portfolio.findUnique({
     where: { id },
@@ -70,7 +72,7 @@ export default async function PortfolioDetail({
         <Stat label="Properties" value={String(pf.properties.length)} />
         <Stat label="Units" value={String(unitCount)} />
         <Stat label="Occupancy" value={`${occupancy}%`} />
-        <Stat label="Rent roll / mo" value={formatCurrency(rentRoll)} />
+        {view.leaseTerms && <Stat label="Rent roll / mo" value={formatCurrency(rentRoll)} />}
       </div>
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
@@ -81,9 +83,9 @@ export default async function PortfolioDetail({
           {pf.owners.map((o) => (
             <li key={o.id} className="flex items-center justify-between py-2 text-sm">
               <span className="font-medium text-slate-800">{contactName(o.contact)}</span>
-              <span className="text-slate-500">
-                {o.contact.email || o.contact.phone || "—"}
-              </span>
+              {view.ownerContact && (
+                <span className="text-slate-500">{o.contact.email || o.contact.phone || "—"}</span>
+              )}
             </li>
           ))}
           {pf.owners.length === 0 && <li className="py-2 text-sm text-slate-400">No owners on file.</li>}
@@ -104,7 +106,7 @@ export default async function PortfolioDetail({
                 </span>
               </Link>
               <div className="shrink-0 text-right">
-                <div className="text-slate-600">{formatCurrency(p.rentRoll)}/mo</div>
+                {view.leaseTerms && <div className="text-slate-600">{formatCurrency(p.rentRoll)}/mo</div>}
                 <div className="text-xs text-slate-400">
                   {p.occupied}/{p.units} occupied
                 </div>

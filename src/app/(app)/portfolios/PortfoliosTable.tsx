@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { DataTable, type Column } from "@/components/DataTable";
+import { useVisibleColumns } from "@/components/DataViewContext";
 import { formatCurrency } from "@/lib/format";
 
 export type PortfolioRow = {
@@ -14,7 +15,7 @@ export type PortfolioRow = {
 };
 
 export function PortfoliosTable({ rows }: { rows: PortfolioRow[] }) {
-  const columns: Column<PortfolioRow>[] = [
+  const allColumns: Column<PortfolioRow>[] = [
     {
       key: "name",
       header: "Portfolio / Owner",
@@ -59,6 +60,8 @@ export function PortfoliosTable({ rows }: { rows: PortfolioRow[] }) {
       render: (r) => <span className="text-slate-700">{formatCurrency(r.rentRoll)}</span>,
     },
   ];
+  // Admin → Access: hide columns whose data was withheld on the server.
+  const columns = useVisibleColumns(allColumns, { rentRoll: "leaseTerms" });
 
   return (
     <DataTable

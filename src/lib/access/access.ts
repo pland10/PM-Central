@@ -6,6 +6,7 @@ import { canAccessAccounting, canApproveOwnerDraws } from "@/lib/accounting-acce
 import { getEnforcement, getUserGrants } from "@/lib/access/access-db";
 import { CATALOG, ENFORCEMENT_READY } from "@/lib/access/catalog";
 import { atLeast, levelFor, type Area, type Level } from "@/lib/access/policy";
+import { dataViewOf, type DataView } from "@/lib/access/data-view";
 
 // What the signed-in person may see and change. One check everywhere:
 //   const access = await getAccess();  access.can("properties.owners")
@@ -117,4 +118,9 @@ export async function apiGuard(...needs: Need[]): Promise<NextResponse | null> {
     if (!access.can(key, level)) return NextResponse.json({ error: "You don't have access to this." }, { status: 403 });
   }
   return null;
+}
+
+// The person's sensitive-data flags (see ./data-view.ts).
+export async function getDataView(): Promise<DataView> {
+  return dataViewOf(await getAccess());
 }

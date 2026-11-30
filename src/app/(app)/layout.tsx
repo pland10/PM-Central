@@ -4,6 +4,8 @@ import { BRAND } from "@/config/brand";
 import { isFeatureEnabled, type FeatureKey } from "@/config/features";
 import { getAccess } from "@/lib/access/access";
 import { FEATURE_AREA } from "@/lib/access/catalog";
+import { dataViewOf } from "@/lib/access/data-view";
+import { DataViewProvider } from "@/components/DataViewContext";
 import { Logo } from "@/components/Logo";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { SignOutButton } from "@/components/SignOutButton";
@@ -686,7 +688,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {/* Padding lives inside the scroller (not on it) so sticky table headers
             pin flush to the top edge instead of 1.5rem below it. */}
         <main className="flex-1 overflow-y-auto">
-          <div className="p-4 sm:p-6">{children}</div>
+          <div className="p-4 sm:p-6">
+            <DataViewProvider value={dataViewOf(access)}>{children}</DataViewProvider>
+          </div>
         </main>
       </div>
     </div>

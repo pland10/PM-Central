@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatAddress, formatCurrency } from "@/lib/format";
-import { requireAccess } from "@/lib/access/access";
+import { getDataView, requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +17,8 @@ export default async function TenantDetail({
   params: Promise<{ id: string }>;
 }) {
   await requireAccess("tenants");
+  await requireAccess("data.tenantNames");
+  const view = await getDataView();
   const { id } = await params;
   const contact = await prisma.contact.findUnique({
     where: { id },
@@ -50,6 +52,7 @@ export default async function TenantDetail({
         ← Tenants
       </Link>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight">{name}</h1>
+      {view.tenantContact && (
       <p className="mt-1 flex flex-wrap gap-x-4 text-sm text-slate-500">
         {contact.email && (
           <a href={`mailto:${contact.email}`} className="text-brand-600 hover:underline">
@@ -59,6 +62,7 @@ export default async function TenantDetail({
         {contact.phone && <span>{contact.phone}</span>}
         {!contact.email && !contact.phone && <span>No contact info on file.</span>}
       </p>
+      )}
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
@@ -76,7 +80,7 @@ export default async function TenantDetail({
                 </Link>
                 <div className="text-xs text-slate-500">
                   Unit {l.unit.unitNumber}
-                  {l.unit.property.portfolio && (
+                  {view.ownerNames && l.unit.property.portfolio && (
                     <>
                       {" · "}
                       <Link
@@ -88,13 +92,15 @@ export default async function TenantDetail({
                     </>
                   )}
                 </div>
-                <div className="mt-0.5 text-xs text-slate-400">
-                  {fmtMonth(l.startDate)} – {fmtMonth(l.endDate)}
-                </div>
+                {view.leaseTerms && (
+                  <div className="mt-0.5 text-xs text-slate-400">
+                    {fmtMonth(l.startDate)} – {fmtMonth(l.endDate)}
+                  </div>
+                )}
               </div>
               <div className="shrink-0 text-right">
-                <div className="text-slate-700">{formatCurrency(l.rent)}/mo</div>
-                {l.balanceDue > 0 && (
+                {view.leaseTerms && <div className="text-slate-700">{formatCurrency(l.rent)}/mo</div>}
+                {view.tenantMoney && l.balanceDue > 0 && (
                   <div className="text-xs font-medium text-red-600">
                     {formatCurrency(l.balanceDue)} due
                   </div>

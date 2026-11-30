@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { DataTable, type Column } from "@/components/DataTable";
+import { useVisibleColumns } from "@/components/DataViewContext";
 
 export type SwRow = {
   id: string;
@@ -21,7 +22,7 @@ export function SquatterWatchTable({ rows }: { rows: SwRow[] }) {
     .sort()
     .map((s) => ({ value: s, label: s }));
 
-  const columns: Column<SwRow>[] = [
+  const allColumns: Column<SwRow>[] = [
     {
       key: "title",
       header: "Property",
@@ -78,6 +79,8 @@ export function SquatterWatchTable({ rows }: { rows: SwRow[] }) {
       ),
     },
   ];
+  // Admin → Access: hide columns whose data was withheld on the server.
+  const columns = useVisibleColumns(allColumns, { owner: "ownerNames" });
 
   return (
     <DataTable

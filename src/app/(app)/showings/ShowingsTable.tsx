@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Modal } from "@/components/Modal";
 import { DataTable, type Column, type Facet } from "@/components/DataTable";
+import { useVisibleColumns } from "@/components/DataViewContext";
 import type { ShowingRow } from "@/lib/showings";
 import type { TtMessage } from "@/lib/tenantturner/messages-db";
 import { isUpcomingShowing } from "@/lib/showings-upcoming";
@@ -230,7 +231,7 @@ export function ShowingsTable({ rows, messages = [] }: { rows: ShowingRow[]; mes
     }
     return map;
   }, [messages]);
-  const columns: Column<ShowingRow>[] = [
+  const allColumns: Column<ShowingRow>[] = [
     {
       key: "address",
       header: "Property",
@@ -412,6 +413,8 @@ export function ShowingsTable({ rows, messages = [] }: { rows: ShowingRow[]; mes
       },
     },
   ];
+  // Admin → Access: hide columns whose data was withheld on the server.
+  const columns = useVisibleColumns(allColumns, { lead: "prospects", prescreen: "prospects" });
 
   // Upcoming / past is a cross-cutting view toggle derived from startTime+status,
   // so it's a top-level facet. Default to upcoming (what leasing cares about).

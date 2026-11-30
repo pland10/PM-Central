@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { DataTable, type Column } from "@/components/DataTable";
+import { useVisibleColumns } from "@/components/DataViewContext";
 import { formatCurrency } from "@/lib/format";
 
 export type LeaseRow = {
@@ -44,7 +45,7 @@ export function LeasesTable({ rows }: { rows: LeaseRow[] }) {
     .sort()
     .map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1) }));
 
-  const columns: Column<LeaseRow>[] = [
+  const allColumns: Column<LeaseRow>[] = [
     {
       key: "property",
       header: "Property",
@@ -101,6 +102,8 @@ export function LeasesTable({ rows }: { rows: LeaseRow[] }) {
       render: (r) => statusBadge(r.status),
     },
   ];
+  // Admin → Access: hide columns whose data was withheld on the server.
+  const columns = useVisibleColumns(allColumns, { tenant: "tenantNames" });
 
   return (
     <DataTable
