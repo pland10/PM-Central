@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PrismaClient, Prisma } from "@prisma/client";
 import { chromium } from "playwright";
-import { CITI_HD_SELECTORS as S, CITI_HD_START_URL, classifyCitiLogin } from "../src/lib/citi-hd-portal";
+import { CITI_HD_SELECTORS as S, CITI_HD_START_URL, classifyCitiLogin, classifyInvoicePage } from "../src/lib/citi-hd-portal";
 import { parseHdInvoicesCsv } from "../src/lib/hd-invoices";
 import { upsertHdInvoices } from "../src/lib/hd-invoices-db";
 
@@ -24,10 +24,35 @@ import { upsertHdInvoices } from "../src/lib/hd-invoices-db";
 // The app's view name from the URL hash (e.g. "#sec/signon") — safe to log.
 const screen = (url: string) => (/#[a-z]+\/[a-z]+/i.exec(url)?.[0] ?? "unknown screen");
 
+// Structure only (ids, counts) for diagnosing a moved button — no page text.
+// Checks every frame, since Citi may render the invoice list inside one.
+async function pageShape(page: import("playwright").Page) {
+  const frames = page.frames();
+  const out: Record<string, unknown>[] = [];
+  for (const [i, f] of frames.entries()) {
+    try {
+      const ids = await f
+        .locator("[id]")
+        .evaluateAll((els) => els.map((e) => e.id).filter((id) => /download|export|invoice|csv|list|btn/i.test(id)).slice(0, 40));
+      out.push({
+        frame: i,
+        screen: (/#[a-z]+\/[a-z]+/i.exec(f.url())?.[0] ?? (f.url().startsWith("http") ? new URL(f.url()).pathname : "?")),
+        buttons: await f.locator("button").count(),
+        dialogs: await f.locator('[role="dialog"]').count(),
+        ids,
+      });
+    } catch (e) {
+      out.push({ frame: i, error: e instanceof Error ? e.message.split("\n")[0].slice(0, 160) : "unreadable" });
+    }
+  }
+  return { frames: frames.length, detail: out };
+}
+
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-async function downloadInvoicesCsv(user: string, pass: string): Promise<string> {
+// The invoices CSV, or null when Citi has no invoices on the current statement.
+async function downloadInvoicesCsv(user: string, pass: string): Promise<string | null> {
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext({
@@ -77,7 +102,28 @@ async function downloadInvoicesCsv(user: string, pass: string): Promise<string> 
 
     await page.locator(S.viewInvoices).click();
     await page.waitForTimeout(5_000);
-    await page.locator(S.downloadList).waitFor({ timeout: 30_000 });
+    // Either the Download List button, or Citi's "no invoices" placeholder when
+    // the current statement has none yet (Download List is hidden then).
+    await page
+      .locator(`${S.downloadList}:visible, ${S.noInvoices}:visible`)
+      .first()
+      .waitFor({ timeout: 30_000 })
+      .catch(() => {});
+    const state = classifyInvoicePage({
+      downloadListVisible: await page.locator(S.downloadList).isVisible().catch(() => false),
+      noInvoicesVisible: await page.locator(S.noInvoices).isVisible().catch(() => false),
+    });
+    if (state === "empty") {
+      console.log("No invoices on the current statement yet.");
+      await page.locator(S.signOff).click({ timeout: 5_000 }).catch(() => {});
+      return null;
+    }
+    if (state === "unknown") {
+      // Citi moved something: log the page's SHAPE (screen name, element ids,
+      // counts) so the selector can be fixed — never its text (public logs).
+      console.log(`Download List not found on ${screen(page.url())}.`, JSON.stringify(await pageShape(page)));
+      throw new Error("Couldn't find Download List or the no-invoices message on View Invoices.");
+    }
     await page.locator(S.downloadList).click();
     await page.locator(S.csvRadio).waitFor({ state: "attached", timeout: 15_000 });
     await page.locator(S.csvRadio).check({ force: true });
@@ -102,7 +148,7 @@ async function main() {
   if (!user || !pass) throw new Error("HD_PRO_EMAIL / HD_PRO_PASSWORD are not set.");
 
   const csv = await downloadInvoicesCsv(user, pass);
-  const { rows, errors } = parseHdInvoicesCsv(csv);
+  const { rows, errors } = csv === null ? { rows: [], errors: [] } : parseHdInvoicesCsv(csv);
   console.log(`Downloaded ${rows.length} invoice(s)${errors.length ? `, ${errors.length} unreadable line(s)` : ""}.`);
 
   const prisma = new PrismaClient();

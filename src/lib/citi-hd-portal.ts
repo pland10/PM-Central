@@ -15,7 +15,20 @@ export const CITI_HD_SELECTORS = {
   downloadList: "#downloadList", // opens a modal: format radio + Download
   csvRadio: "#csvRadio",
   downloadButton: "#btnDownload",
+  // Shown instead of the list (and Download List is hidden) when the current
+  // statement period has no invoices yet — e.g. right after a statement closes.
+  noInvoices: "#noInvoicesPlaceholder",
 } as const;
+
+export type CitiInvoicePage = "download" | "empty" | "unknown";
+
+// What View Invoices showed: a list to download, Citi's "no invoices" placeholder
+// (nothing to do — a normal state, not a failure), or neither (the page changed).
+export function classifyInvoicePage(p: { downloadListVisible: boolean; noInvoicesVisible: boolean }): CitiInvoicePage {
+  if (p.downloadListVisible) return "download";
+  if (p.noInvoicesVisible) return "empty";
+  return "unknown";
+}
 
 export type CitiLoginOutcome = "ok" | "otp" | "bad_login" | "blocked" | "unknown";
 
