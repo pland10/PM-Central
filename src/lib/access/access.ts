@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getCurrentUser, type AppUser } from "@/lib/auth/supabase-server";
 import { canAccessAccounting, canApproveOwnerDraws } from "@/lib/accounting-access";
 import { getEnforcement, getUserGrants } from "@/lib/access/access-db";
-import { CATALOG } from "@/lib/access/catalog";
+import { CATALOG, ENFORCEMENT_READY } from "@/lib/access/catalog";
 import { atLeast, levelFor, type Area, type Level } from "@/lib/access/policy";
 
 // What the signed-in person may see and change. One check everywhere:
@@ -21,10 +21,7 @@ import { atLeast, levelFor, type Area, type Level } from "@/lib/access/policy";
 
 export type AccessMode = "full" | "legacy" | "enforced";
 
-// Enforcement can only be switched on once every section checks access (the
-// wiring lands section by section). Until then Admin → Access is for setting up
-// roles, and the old rules stay in force.
-export const ENFORCEMENT_READY = false;
+export { ENFORCEMENT_READY };
 
 export interface Access {
   mode: AccessMode;
@@ -43,8 +40,12 @@ export function accessOwnerEmails(): string[] {
   return emails(process.env.ACCESS_OWNER_EMAILS);
 }
 
+// No Supabase user is the Basic-Auth operator only in Basic mode. In Supabase
+// mode it means the lookup failed (outage, token race) — never full access.
+const basicMode = () => (process.env.AUTH_MODE || "basic").toLowerCase() !== "supabase";
+
 export function isAccessOwner(user: AppUser | null): boolean {
-  if (!user) return true;
+  if (!user) return basicMode();
   const owners = accessOwnerEmails();
   if (owners.length) return owners.includes((user.email || "").trim().toLowerCase());
   return user.role === "admin";
@@ -66,10 +67,12 @@ function legacyLevel(user: AppUser, area: Area | undefined): Level {
 }
 
 export async function accessFor(user: AppUser | null): Promise<Access> {
-  if (!user || isAccessOwner(user)) return make("full", null, (key) => (CATALOG.some((a) => a.key === key) ? "edit" : "none"));
+  if (isAccessOwner(user)) return make("full", null, (key) => (CATALOG.some((a) => a.key === key) ? "edit" : "none"));
+  if (!user) return make("enforced", null, () => "none");
   let enforce: boolean;
   try {
-    enforce = await getEnforcement();
+    // The stored switch only counts once the code says every section is wired.
+    enforce = ENFORCEMENT_READY && (await getEnforcement());
   } catch (e) {
     console.error("[access] couldn't read enforcement; denying", e);
     return make("enforced", null, () => "none");

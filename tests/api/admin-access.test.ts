@@ -33,10 +33,16 @@ import { GET, POST } from "@/app/api/admin/access/route";
 const post = (body: unknown) =>
   POST(new NextRequest("https://x/api/admin/access", { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }));
 
-const allow = (ok: boolean) =>
-  vi.mocked(accessFor).mockResolvedValue({ mode: "legacy", roleName: null, level: () => (ok ? "edit" : "none"), can: () => ok });
+const allow = (ok: boolean, owner = false) =>
+  vi.mocked(accessFor).mockResolvedValue({ mode: owner ? "full" : "legacy", roleName: null, level: () => (ok ? "edit" : "none"), can: () => ok });
+const ROLES = [
+  { id: "office", name: "Office staff", description: "", grants: { properties: "view" }, users: 1 },
+  { id: "admin", name: "Admin", description: "", grants: { "admin.access": "edit" }, users: 1 },
+];
 
 beforeEach(() => {
+  vi.mocked(db.listRoles).mockResolvedValue([]);
+  vi.mocked(db.listUserRoles).mockResolvedValue(new Map([["pam@pmi.com", "office"]]));
   vi.mocked(getCurrentUser).mockResolvedValue({ id: "u1", email: "paul@pmi.com", name: "Paul", role: "admin" } as never);
   allow(true);
 });
@@ -59,6 +65,7 @@ describe("/api/admin/access", () => {
   });
 
   it("assigns a role, recording who did it", async () => {
+    vi.mocked(db.listRoles).mockResolvedValue(ROLES as never);
     const res = await post({ action: "setUserRole", email: "pam@pmi.com", roleId: "office" });
     expect(res.status).toBe(200);
     expect(db.setUserRole).toHaveBeenCalledWith("pam@pmi.com", "office", "paul@pmi.com");
@@ -83,13 +90,76 @@ describe("/api/admin/access", () => {
     expect((await res.json()).error).toMatch(/2 people/);
   });
 
-  it("adds the starter roles", async () => {
+  it("adds the starter roles (the Admin one only for owners)", async () => {
+    vi.mocked(db.listRoles).mockResolvedValue([]);
+    await post({ action: "seed" });
+    expect(vi.mocked(db.saveRole).mock.calls.map((c) => c[0].id)).toEqual(["office", "accounting", "inspector", "external"]);
+    vi.mocked(db.saveRole).mockClear();
+    allow(true, true);
     await post({ action: "seed" });
     expect(vi.mocked(db.saveRole).mock.calls.map((c) => c[0].id)).toEqual(["admin", "office", "accounting", "inspector", "external"]);
   });
 
-  it("switches enforcement", async () => {
+  it("switches enforcement (owners only)", async () => {
+    expect((await post({ action: "enforce", on: true })).status).toBe(403);
+    allow(true, true);
     await post({ action: "enforce", on: true });
     expect(db.setEnforcement).toHaveBeenCalledWith(true, "paul@pmi.com");
+  });
+
+  describe("only owners hand out 'Manage access'", () => {
+    beforeEach(() => vi.mocked(db.listRoles).mockResolvedValue(ROLES as never));
+
+    it("a non-owner can't save a role that grants it", async () => {
+      const res = await post({ action: "saveRole", role: { id: "office", name: "Office staff", grants: { "admin.access": "edit" } } });
+      expect(res.status).toBe(403);
+      expect(db.saveRole).not.toHaveBeenCalled();
+    });
+
+    it("…or change, delete or assign a role that has it", async () => {
+      expect((await post({ action: "saveRole", role: { id: "admin", name: "Admin", grants: {} } })).status).toBe(403);
+      expect((await post({ action: "deleteRole", id: "admin" })).status).toBe(403);
+      expect((await post({ action: "setUserRole", email: "me@pmi.com", roleId: "admin" })).status).toBe(403);
+      expect(db.saveRole).not.toHaveBeenCalled();
+      expect(db.deleteRole).not.toHaveBeenCalled();
+      expect(db.setUserRole).not.toHaveBeenCalled();
+    });
+
+    it("…or move someone off such a role", async () => {
+      vi.mocked(db.listUserRoles).mockResolvedValue(new Map([["boss@pmi.com", "admin"]]));
+      expect((await post({ action: "setUserRole", email: "boss@pmi.com", roleId: "office" })).status).toBe(403);
+    });
+
+    it("an owner can", async () => {
+      allow(true, true);
+      expect((await post({ action: "setUserRole", email: "me@pmi.com", roleId: "admin" })).status).toBe(200);
+    });
+  });
+
+  describe("role ids", () => {
+    beforeEach(() => vi.mocked(db.listRoles).mockResolvedValue(ROLES as never));
+
+    it("a new role can't take over an existing one's id", async () => {
+      const res = await post({ action: "saveRole", role: { name: "Office", grants: {} } });
+      expect(res.status).toBe(409);
+      expect(db.saveRole).not.toHaveBeenCalled();
+    });
+
+    it("editing needs an existing, well-formed id", async () => {
+      expect((await post({ action: "saveRole", role: { id: "ghost", name: "Ghost", grants: {} } })).status).toBe(404);
+      expect((await post({ action: "saveRole", role: { id: "Bad Id!", name: "x", grants: {} } })).status).toBe(400);
+    });
+
+    it("assigning an unknown role fails", async () => {
+      expect((await post({ action: "setUserRole", email: "pam@pmi.com", roleId: "ghost" })).status).toBe(404);
+    });
+  });
+
+  it("rejects cross-site and non-JSON posts", async () => {
+    const send = (headers: Record<string, string>) =>
+      POST(new NextRequest("https://x/api/admin/access", { method: "POST", body: JSON.stringify({ action: "seed" }), headers }));
+    expect((await send({ "Content-Type": "text/plain" })).status).toBe(415);
+    expect((await send({ "Content-Type": "application/json", Origin: "https://evil.example" })).status).toBe(403);
+    expect((await send({ "Content-Type": "application/json", Origin: "https://x" })).status).toBe(200);
   });
 });

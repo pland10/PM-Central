@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser } from "@/lib/auth/supabase-server";
 
 vi.mock("@/lib/access/access-db", () => ({ getEnforcement: vi.fn(), getUserGrants: vi.fn() }));
+const flags = vi.hoisted(() => ({ ready: true }));
 vi.mock("@/lib/access/catalog", () => ({
+  get ENFORCEMENT_READY() {
+    return flags.ready;
+  },
   CATALOG: [
     { key: "properties", section: "P", label: "Properties", levels: ["view", "edit"], legacy: "all" },
     { key: "properties.owners", section: "P", label: "Owners", parent: "properties", levels: ["view"], sensitive: true, legacy: "all" },
@@ -48,6 +52,13 @@ describe("owners", () => {
   it("the Basic-Auth operator (no Supabase user) gets everything", async () => {
     expect((await accessFor(null)).can("admin.data", "edit")).toBe(true);
   });
+
+  it("in Supabase mode, no user (e.g. a failed lookup) gets nothing — never full access", async () => {
+    vi.stubEnv("AUTH_MODE", "supabase");
+    const a = await accessFor(null);
+    expect(a.can("properties")).toBe(false);
+    expect(isAccessOwner(null)).toBe(false);
+  });
 });
 
 describe("enforcement off — the app's old rules", () => {
@@ -87,6 +98,15 @@ describe("enforcement on — the person's role", () => {
     expect(a.can("properties", "edit")).toBe(false);
     expect(a.can("properties.owners")).toBe(false);
     expect(a.can("admin.data")).toBe(false);
+  });
+
+  it("ignores an 'on' switch while the code says enforcement isn't ready", async () => {
+    flags.ready = false;
+    try {
+      expect((await accessFor(user())).mode).toBe("legacy");
+    } finally {
+      flags.ready = true;
+    }
   });
 
   it("no role → nothing", async () => {
