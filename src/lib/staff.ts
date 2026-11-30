@@ -21,8 +21,9 @@ export async function listStaff(): Promise<StaffMember[]> {
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 }
 
-// The people with Accounting access (admins + ACCOUNTING_ALLOWED_EMAILS) — the
-// only ones a transaction note can be emailed to, since it carries card details.
+// The people with Accounting access (ACCOUNTING_ALLOWED_EMAILS, or admins when
+// it's unset — see isAccountingStaff): the only ones a transaction note can be
+// emailed to, since it carries card details.
 export async function listAccountingStaff(): Promise<StaffMember[]> {
   const db = getInspectionsDb();
   if (!db) return [];

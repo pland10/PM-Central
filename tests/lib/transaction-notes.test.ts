@@ -2,14 +2,18 @@ import { describe, expect, it } from "vitest";
 import { isAccountingStaff, transactionNoteEmail } from "@/lib/transaction-notes";
 
 describe("isAccountingStaff", () => {
-  const allowed = ["bookkeeper@pmi.com"];
-  it("includes admins (role claim or the inspection app's admin flags)", () => {
-    expect(isAccountingStaff({ role: "admin" }, "a@pmi.com", allowed)).toBe(true);
-    expect(isAccountingStaff({ can_delete: true }, "b@pmi.com", allowed)).toBe(true);
-    expect(isAccountingStaff({ can_edit_all: true }, "c@pmi.com", allowed)).toBe(true);
+  const allowed = ["bookkeeper@pmi.com", "boss@pmi.com"];
+  it("with no allowlist, includes admins (role claim or the inspection app's admin flags)", () => {
+    expect(isAccountingStaff({ role: "admin" }, "a@pmi.com", [])).toBe(true);
+    expect(isAccountingStaff({ can_delete: true }, "b@pmi.com", [])).toBe(true);
+    expect(isAccountingStaff({ can_edit_all: true }, "c@pmi.com", [])).toBe(true);
+    expect(isAccountingStaff({ role: "user" }, "d@pmi.com", [])).toBe(false);
   });
-  it("includes people named in ACCOUNTING_ALLOWED_EMAILS, case-insensitively", () => {
+  it("with an allowlist, it's exactly those people — admins not on it are left out", () => {
     expect(isAccountingStaff({}, "Bookkeeper@PMI.com", allowed)).toBe(true);
+    expect(isAccountingStaff({ role: "admin" }, "boss@pmi.com", allowed)).toBe(true);
+    expect(isAccountingStaff({ role: "admin" }, "a@pmi.com", allowed)).toBe(false);
+    expect(isAccountingStaff({ can_delete: true }, "b@pmi.com", allowed)).toBe(false);
   });
   it("leaves everyone else out — the email holds card details", () => {
     expect(isAccountingStaff({ role: "inspector" }, "tech@pmi.com", allowed)).toBe(false);

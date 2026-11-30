@@ -29,7 +29,7 @@ const coord = { id: "u2", email: "jr@pmi.com", name: "JR", role: "user" };
 const note = { id: 5, body: "Charge next month: fridge $890", authorName: "Ann Admin", authorEmail: "admin@pmi.com", createdAt: "2026-11-13T12:00:00.000Z", editedAt: null, emailedTo: null };
 
 beforeEach(() => {
-  vi.stubEnv("ACCOUNTING_ALLOWED_EMAILS", "jr@pmi.com");
+  vi.stubEnv("ACCOUNTING_ALLOWED_EMAILS", "admin@pmi.com, jr@pmi.com");
   vi.mocked(getCurrentUser).mockResolvedValue(admin as never);
   vi.mocked(listAccountingStaff).mockResolvedValue([
     { name: "Ann Admin", email: "admin@pmi.com" },
