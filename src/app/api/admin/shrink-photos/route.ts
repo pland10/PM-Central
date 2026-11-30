@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdminUser } from "@/lib/admin-gate";
 import { getInspectionsDb, INSPECTION_PHOTOS_BUCKET } from "@/lib/inspections/supabase";
 import { shrinkPhoto, SHRINK_OVER_BYTES } from "@/lib/photo-shrink";
+import { apiGuard } from "@/lib/access/access";
 
 // One-time cleanup (admin): shrink inspection photos already in Supabase
 // Storage, in place — same path, so every saved URL keeps working. Works in
@@ -15,6 +16,8 @@ export const maxDuration = 60;
 const BATCH = 12;
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["admin", "edit"]);
+  if (noAccess) return noAccess;
   const gate = await requireAdminUser();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });
   const db = getInspectionsDb();

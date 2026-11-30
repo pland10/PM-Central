@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isFeatureEnabled } from "@/config/features";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { canAccessAccounting } from "@/lib/accounting-access";
 import { checkAnnotationPatch } from "@/lib/annotation-checks";
 import { sanitizeAnnotationPatch } from "@/lib/transactions-view";
 import { updateSplitLine } from "@/lib/transaction-splits-db";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Edit one split line's fields from the table (reimbursable, category,
 // property/unit, recorded in QuickBooks / Rentvine) — the same checks as a row
@@ -16,9 +16,11 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ transactionId: string; lineId: string }> }
 ) {
+  const noAccess = await apiGuard(["accounting", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("accounting")) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const user = await getCurrentUser();
-  if (!canAccessAccounting(user)) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  if (!(await getAccess()).can("accounting")) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
   const { transactionId, lineId: rawLine } = await params;
   const lineId = Number(rawLine);

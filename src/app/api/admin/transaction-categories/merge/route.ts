@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdminUser } from "@/lib/admin-gate";
 import { normalizeCategoryName } from "@/lib/transaction-categories";
 import { mergeCategory } from "@/lib/transaction-categories-db";
+import { apiGuard } from "@/lib/access/access";
 
 // Merge one category into another: every transaction using `from` moves to
 // `to`, and `from` leaves the list. Admin only.
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["admin", "edit"]);
+  if (noAccess) return noAccess;
   const gate = await requireAdminUser();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });
   const body = await req.json().catch(() => null);

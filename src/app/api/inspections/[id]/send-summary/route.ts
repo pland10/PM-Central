@@ -5,6 +5,7 @@ import { isFeatureEnabled } from "@/config/features";
 import { getInspectionDetail, saveSummaryDraft } from "@/lib/inspections/db";
 import { buildInspectionSummary } from "@/lib/inspections/summary";
 import { sendEmail, isEmailConfigured, type EmailAttachment } from "@/lib/email";
+import { apiGuard } from "@/lib/access/access";
 
 // Complete & send: email an inspection summary (with the sender-selected photos
 // attached) to the inspections inbox, then stamp summary_sent_at. Needs
@@ -17,6 +18,8 @@ const DEFAULT_TO = "info@pmilighthouse.com";
 const MAX_ATTACH_BYTES = 20 * 1024 * 1024; // keep the whole email well under Resend's cap
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const noAccess = await apiGuard(["inspections", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("inspections")) {
     return NextResponse.json({ error: "Inspections is disabled." }, { status: 404 });
   }

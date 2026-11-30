@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isFeatureEnabled } from "@/config/features";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { canAccessAccounting } from "@/lib/accounting-access";
 import { checkAnnotationPatch } from "@/lib/annotation-checks";
 import { sanitizeSplitLines } from "@/lib/transaction-splits";
 import { chargeAmount, deleteSplits, replaceSplits } from "@/lib/transaction-splits-db";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Split one bank/card charge into lines (Bank Transactions → Split):
 //   PUT    { lines: [{ amount, propertyId?, unitId?, categoryOverride?,
@@ -19,11 +19,13 @@ type Params = { params: Promise<{ transactionId: string }> };
 async function gate() {
   if (!isFeatureEnabled("accounting")) return { deny: NextResponse.json({ error: "Not found." }, { status: 404 }) };
   const user = await getCurrentUser();
-  if (!canAccessAccounting(user)) return { deny: NextResponse.json({ error: "Not found." }, { status: 404 }) };
+  if (!(await getAccess()).can("accounting")) return { deny: NextResponse.json({ error: "Not found." }, { status: 404 }) };
   return { user };
 }
 
 export async function PUT(req: NextRequest, { params }: Params) {
+  const noAccess = await apiGuard(["accounting", "edit"]);
+  if (noAccess) return noAccess;
   const { user, deny } = await gate();
   if (deny) return deny;
   const { transactionId } = await params;
@@ -54,6 +56,8 @@ export async function PUT(req: NextRequest, { params }: Params) {
 }
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
+  const noAccess = await apiGuard(["accounting", "edit"]);
+  if (noAccess) return noAccess;
   const { deny } = await gate();
   if (deny) return deny;
   const { transactionId } = await params;

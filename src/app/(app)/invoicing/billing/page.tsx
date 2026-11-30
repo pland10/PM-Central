@@ -4,12 +4,14 @@ import { loadCustomers, loadPeriodInvoices } from "@/lib/billing-db";
 import { InvoicingTabs } from "../InvoicingTabs";
 import { BillingView } from "./BillingView";
 import { SetupNeeded } from "../customers/SetupNeeded";
+import { requireAccess } from "@/lib/access/access";
 
 // Billing run: who is due this month, who has been invoiced, and a button to
 // raise the missing invoices. Ported from the standalone invoicing app.
 export const dynamic = "force-dynamic";
 
 export default async function BillingPage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
+  await requireAccess("invoicing");
   requireFeature("invoicing");
   const { period } = await searchParams;
   const key = isPeriodKey(period) ? period : currentPeriodKey();

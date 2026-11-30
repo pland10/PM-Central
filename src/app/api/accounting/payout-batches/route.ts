@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isFeatureEnabled } from "@/config/features";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { canAccessAccounting } from "@/lib/accounting-access";
 import { createPayoutBatch, type BatchItemInput } from "@/lib/payout-batches";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Lock a batch of management-company trust draws (the selected payments the
 // user will move from trust → operating at the bank). Records the batch only;
@@ -34,11 +34,13 @@ function sanitizeItems(raw: unknown): BatchItemInput[] {
 }
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["accounting", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("accounting")) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
   const user = await getCurrentUser();
-  if (!canAccessAccounting(user)) {
+  if (!(await getAccess()).can("accounting")) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
 

@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isFeatureEnabled } from "@/config/features";
 import { setInspectionTypeMeta } from "@/lib/inspections/db";
 import type { MoveInMeta } from "@/lib/inspections/types";
+import { apiGuard } from "@/lib/access/access";
 
 // Create an inspection (+ its checklist and work items) in PM-Central's single
 // database (Prisma/Postgres). Records the creator.
@@ -24,6 +25,8 @@ function s(v: unknown): string | null {
 }
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["inspections", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("inspections")) {
     return NextResponse.json({ error: "Inspections is disabled." }, { status: 404 });
   }

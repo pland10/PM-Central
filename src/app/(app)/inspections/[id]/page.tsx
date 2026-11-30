@@ -18,6 +18,7 @@ import { ResolveActions } from "../ResolveActions";
 import { MoveInDetailBody } from "../MoveInDetailBody";
 import { PhotoGallery } from "../PhotoGallery";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
+import { requireAccess, getAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,7 @@ export default async function InspectionDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireAccess("inspections");
   requireFeature("inspections");
   const { id } = await params;
   const inspectionId = Number(id);
@@ -45,7 +47,7 @@ export default async function InspectionDetailPage({
   // Photos can be deleted by an admin or by the inspection's owner (its creator).
   const me = await getCurrentUser();
   const canDeletePhotos =
-    me?.role === "admin" || (!!me?.id && me.id === insp.created_by_user_id);
+    (await getAccess()).can("actions.delete", "edit") || (!!me?.id && me.id === insp.created_by_user_id);
 
   // "Needs attention" follow-up: whether it can become a Rentvine work order
   // (property must be linked) and the prefilled work-order description.

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { BILLING_PARTIES, partyOf } from "@/config/invoicing-parties";
 import { invoicingUser } from "@/lib/invoicing-gate";
 import { nextReceiptNumber } from "@/lib/receipts";
+import { apiGuard } from "@/lib/access/access";
 
 // Create a new inspector receipt under the party's next receipt number (claimed
 // immediately, then edited). The unique `number` is the real guard: on a
@@ -15,6 +16,8 @@ function todayNY(): string {
 }
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["invoicing", "edit"]);
+  if (noAccess) return noAccess;
   const g = await invoicingUser();
   if ("res" in g) return g.res;
 

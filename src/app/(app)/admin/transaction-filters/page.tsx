@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { listHideRulesSafe } from "@/lib/transaction-filters-db";
 import { TransactionFiltersManager } from "./TransactionFiltersManager";
+import { requireAccess, getAccess } from "@/lib/access/access";
 
 // Admin → Transaction filters: patterns (e.g. *CSG FORTE*) whose matching
 // card/bank transactions are hidden from Accounting → Bank Transactions.
 export const dynamic = "force-dynamic";
 
 export default async function TransactionFiltersPage() {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "admin") notFound();
+  await requireAccess("admin");
+  if (!(await getAccess()).can("admin", "edit")) notFound();
   const rules = await listHideRulesSafe();
 
   return (

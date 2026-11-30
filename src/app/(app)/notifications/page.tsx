@@ -4,6 +4,7 @@ import { categoriesForRole } from "@/lib/notification-categories";
 import { getEnabledCategories } from "@/lib/notification-prefs-db";
 import { PushSettings } from "./PushSettings";
 import { NotificationPrefs } from "./NotificationPrefs";
+import { getAccess } from "@/lib/access/access";
 
 // Notifications settings: enable push on each device + choose which events
 // notify you. Event triggers (Phase 3) come next.
@@ -13,7 +14,7 @@ export default async function NotificationsPage() {
   const user = await getCurrentUser();
   if (!user) notFound();
 
-  const categories = categoriesForRole(user.role === "admin");
+  const categories = categoriesForRole((await getAccess()).can("admin", "edit"));
   const enabled = user.email ? await getEnabledCategories(user.email).catch(() => [] as string[]) : [];
 
   return (

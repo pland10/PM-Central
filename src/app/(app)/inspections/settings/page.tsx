@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { requireFeature } from "@/config/features";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { InstructionsManager } from "./InstructionsManager";
 import { InspectorsManager } from "./InspectorsManager";
+import { requireAccess, getAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function InspectionSettingsPage() {
+  await requireAccess("inspections");
   requireFeature("inspections");
-  const user = await getCurrentUser();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = (await getAccess()).can("admin", "edit");
 
   return (
     <div className="mx-auto max-w-3xl">

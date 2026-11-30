@@ -2,6 +2,9 @@ import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// Access is checked by apiGuard (tests/lib/access); these tests cover the route itself.
+vi.mock("@/lib/access/access", async (orig) => ({ ...(await orig<object>()), apiGuard: async () => null }));
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     invoiceCustomer: { findMany: vi.fn() },

@@ -3,11 +3,13 @@ import { requireFeature } from "@/config/features";
 import { listInspectionRows } from "@/lib/inspections/db";
 import { summarizeInspections } from "@/lib/inspections/stats";
 import { InspectionsTable } from "./InspectionsTable";
+import { requireAccess } from "@/lib/access/access";
 
 // Native Inspections over PM-Central's single database (Prisma/Postgres).
 export const dynamic = "force-dynamic";
 
 export default async function InspectionsPage() {
+  await requireAccess("inspections");
   requireFeature("inspections");
 
   const rows = await listInspectionRows();

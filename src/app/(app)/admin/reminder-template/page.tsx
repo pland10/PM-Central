@@ -1,14 +1,14 @@
 import { notFound } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { getReminderTemplate } from "@/lib/reminders-db";
 import { ReminderTemplateEditor } from "./ReminderTemplateEditor";
+import { requireAccess, getAccess } from "@/lib/access/access";
 
 // Admin → Rent reminder email: the template sent from the Delinquencies panel.
 export const dynamic = "force-dynamic";
 
 export default async function ReminderTemplatePage() {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "admin") notFound();
+  await requireAccess("admin");
+  if (!(await getAccess()).can("admin", "edit")) notFound();
   const template = await getReminderTemplate();
 
   return (

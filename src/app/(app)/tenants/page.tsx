@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { formatAddress } from "@/lib/format";
 import { TenantsTable, type TenantRow } from "./TenantsTable";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,7 @@ function fullName(c: {
 }
 
 export default async function TenantsPage() {
+  await requireAccess("tenants");
   const links = await prisma.leaseTenant.findMany({
     include: {
       contact: true,

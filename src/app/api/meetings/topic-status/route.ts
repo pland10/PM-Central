@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isTopicStatus } from "@/lib/meetings";
 import { setTopicStatus } from "@/lib/meeting-topics-db";
+import { apiGuard } from "@/lib/access/access";
 
 // Set a strategic-meeting topic's status: { topicId, status } where status is
 // one of open | in_progress | done. Any signed-in user.
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["meetings", "edit"]);
+  if (noAccess) return noAccess;
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

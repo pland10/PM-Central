@@ -3,8 +3,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isFeatureEnabled } from "@/config/features";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { canAccessAccounting } from "@/lib/accounting-access";
 import { ensurePlaidAnnotationColumns } from "@/lib/plaid-sync";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // The Accounting tab's "Needs review" box (see src/lib/plaid-sync.ts):
 //   { action: "move", targetId } — an edited pending charge vanished with no
@@ -17,9 +17,11 @@ import { ensurePlaidAnnotationColumns } from "@/lib/plaid-sync";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ transactionId: string }> }) {
+  const noAccess = await apiGuard(["accounting", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("accounting")) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const user = await getCurrentUser();
-  if (!canAccessAccounting(user)) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  if (!(await getAccess()).can("accounting")) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
   const { transactionId: id } = await params;
   const body = (await req.json().catch(() => ({}))) as { action?: unknown; targetId?: unknown };

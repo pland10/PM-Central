@@ -4,6 +4,7 @@ import { requireAdminUser } from "@/lib/admin-gate";
 import { getDigestRecipients } from "@/lib/calendar/db";
 import { sendDailySummary } from "@/lib/calendar/daily-summary-send";
 import { calendarOff, notFound } from "@/lib/calendar/api";
+import { apiGuard } from "@/lib/access/access";
 
 // "Send now": email today's summary to the saved recipients right away (doesn't
 // affect the 6am send). Admin only.
@@ -11,6 +12,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["calendar", "edit"]);
+  if (noAccess) return noAccess;
   if (calendarOff()) return notFound();
   const gate = await requireAdminUser();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });

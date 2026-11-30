@@ -1,7 +1,5 @@
 import { notFound } from "next/navigation";
 import { requireFeature } from "@/config/features";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { canAccessAccounting } from "@/lib/accounting-access";
 import { isPlaidConfigured } from "@/lib/plaid";
 import { fetchPlaidTransactions } from "@/lib/plaid-db";
 import { listHideRulesSafe } from "@/lib/transaction-filters-db";
@@ -18,6 +16,7 @@ import { AccountingTabs } from "./AccountingTabs";
 import { ConnectButton } from "./transactions/ConnectButton";
 import { HdImportButton } from "./transactions/HdImportButton";
 import { TransactionsTable } from "./transactions/TransactionsTable";
+import { requireAccess, getAccess } from "@/lib/access/access";
 
 // Accounting → Bank Transactions tab (the default): card/bank transactions
 // (Amex, Home Depot, …) pulled from Plaid by the daily sync
@@ -29,9 +28,9 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export default async function AccountingPage() {
+  await requireAccess("accounting");
   requireFeature("accounting");
-  const user = await getCurrentUser();
-  if (!canAccessAccounting(user)) notFound();
+  if (!(await getAccess()).can("accounting")) notFound();
   const configured = isPlaidConfigured();
   // Admin hide filters (Admin → Transaction filters), e.g. *CSG FORTE*.
   const hideLikes = configured ? (await listHideRulesSafe()).map((r) => patternToLike(r.pattern)) : [];
@@ -105,7 +104,7 @@ export default async function AccountingPage() {
             accounts={accounts}
             capped={capped}
             hiddenCount={hiddenCount}
-            canManageFilters={user?.role === "admin"}
+            canManageFilters={(await getAccess()).can("admin", "edit")}
             categories={categories}
             properties={propertyChoices}
             rentvineBillUrl={rentvineBillUrl()}

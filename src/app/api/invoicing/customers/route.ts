@@ -3,11 +3,14 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isFeatureEnabled } from "@/config/features";
 import { parseCustomerInput } from "@/lib/invoice-customers";
+import { apiGuard } from "@/lib/access/access";
 
 // Create a recurring-billing customer (Invoicing → Customers).
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["invoicing", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("invoicing")) return NextResponse.json({ error: "Invoicing is disabled." }, { status: 404 });
   if (!(await getCurrentUser())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

@@ -5,6 +5,7 @@ import { isFeatureEnabled } from "@/config/features";
 import { getInspectionDetail, setResolution, clearResolution } from "@/lib/inspections/db";
 import { createRentvineWorkOrder, isRentvineConfigured } from "@/lib/inspections/rentvine-wo";
 import { buildWorkOrderDescription } from "@/lib/inspections/work-order-text";
+import { apiGuard } from "@/lib/access/access";
 
 // Resolve a "Needs attention" inspection. Actions:
 //   resolved   — mark handled, with an optional note
@@ -15,6 +16,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const noAccess = await apiGuard(["inspections", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("inspections")) {
     return NextResponse.json({ error: "Inspections is disabled." }, { status: 404 });
   }

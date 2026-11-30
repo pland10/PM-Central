@@ -6,6 +6,7 @@ import { isFeatureEnabled } from "@/config/features";
 import { partyOf } from "@/config/invoicing-parties";
 import { billingRun, invoiceDraftForCustomer, isPeriodKey, type BillingSettings } from "@/lib/billing";
 import { createNumberedInvoice } from "@/lib/invoice-number";
+import { apiGuard } from "@/lib/access/access";
 
 // Billing run: raise the invoices still missing for a period — every customer
 // due that month who has no live invoice for it yet (or just `customer_ids`).
@@ -18,6 +19,8 @@ function todayNY(): string {
 }
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["invoicing", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("invoicing")) return NextResponse.json({ error: "Invoicing is disabled." }, { status: 404 });
   if (!(await getCurrentUser())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

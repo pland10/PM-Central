@@ -6,6 +6,7 @@ import { rentvinePropertyId } from "@/lib/rentvine-ids";
 import { createRentvineWorkOrder, isRentvineConfigured } from "@/lib/inspections/rentvine-wo";
 import { recordCreatedWorkOrder } from "@/lib/created-work-orders";
 import { formatAddress } from "@/lib/format";
+import { apiGuard } from "@/lib/access/access";
 
 // Create a work order straight in Rentvine from the Maintenance screen. Rentvine
 // is the record (it then flows back through the usual syncs). Once Rentvine
@@ -23,6 +24,8 @@ function rentvineWebBase(): string {
 }
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["maintenance", "edit"]);
+  if (noAccess) return noAccess;
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!isRentvineConfigured()) {

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdminUser } from "@/lib/admin-gate";
 import { deleteCalendarEvent, updateCalendarEvent } from "@/lib/calendar/db";
 import { calendarOff, notFound, readEvent } from "@/lib/calendar/api";
+import { apiGuard } from "@/lib/access/access";
 
 // Edit or delete a close-calendar event. Admin only.
 export const dynamic = "force-dynamic";
@@ -14,6 +15,8 @@ const idOf = async (ctx: Ctx) => {
 };
 
 export async function PATCH(req: NextRequest, ctx: Ctx) {
+  const noAccess = await apiGuard(["calendar", "edit"]);
+  if (noAccess) return noAccess;
   if (calendarOff()) return notFound();
   const gate = await requireAdminUser();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });
@@ -32,6 +35,8 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
 }
 
 export async function DELETE(_req: NextRequest, ctx: Ctx) {
+  const noAccess = await apiGuard(["calendar", "edit"]);
+  if (noAccess) return noAccess;
   if (calendarOff()) return notFound();
   const gate = await requireAdminUser();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });

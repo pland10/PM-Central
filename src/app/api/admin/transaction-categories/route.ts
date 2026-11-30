@@ -8,6 +8,7 @@ import {
   listCategoryUsage,
   setCategoryListOpen,
 } from "@/lib/transaction-categories-db";
+import { apiGuard } from "@/lib/access/access";
 
 // Manage the Transactions category list (Admin → Transaction categories).
 // Admin only. Merging lives in ./merge.
@@ -17,6 +18,8 @@ const fail = (e: unknown) =>
   NextResponse.json({ error: e instanceof Error ? e.message : "Database error" }, { status: 502 });
 
 export async function GET() {
+  const noAccess = await apiGuard(["admin", "view"]);
+  if (noAccess) return noAccess;
   const gate = await requireAdminUser();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });
   try {
@@ -29,6 +32,8 @@ export async function GET() {
 
 // Add a category.
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["admin", "edit"]);
+  if (noAccess) return noAccess;
   const gate = await requireAdminUser();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });
   const name = normalizeCategoryName((await req.json().catch(() => null))?.name);
@@ -43,6 +48,8 @@ export async function POST(req: NextRequest) {
 
 // Open or lock the list: { open: boolean }.
 export async function PATCH(req: NextRequest) {
+  const noAccess = await apiGuard(["admin", "edit"]);
+  if (noAccess) return noAccess;
   const gate = await requireAdminUser();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });
   const open = (await req.json().catch(() => null))?.open;
@@ -57,6 +64,8 @@ export async function PATCH(req: NextRequest) {
 
 // Delete an unused category (?name=). Used ones must be merged instead.
 export async function DELETE(req: NextRequest) {
+  const noAccess = await apiGuard(["admin", "edit"]);
+  if (noAccess) return noAccess;
   const gate = await requireAdminUser();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });
   const name = normalizeCategoryName(req.nextUrl.searchParams.get("name"));

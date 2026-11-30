@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiGuard } from "@/lib/access/access";
 import { searchActivities, countActivities, type SearchFilters } from "@/lib/search-db";
 import { isFeatureEnabled } from "@/config/features";
 
@@ -12,6 +13,8 @@ const MAX_CONTACTS = 20;
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const internal = sp.get("scope") === "internal";
+  const noAccess = await apiGuard([internal ? "teamComms" : "search"]);
+  if (noAccess) return noAccess;
 
   // Internal scope is the Team Comms module; everything else is Search. Each is
   // independently toggleable so the product can be sold in pieces.

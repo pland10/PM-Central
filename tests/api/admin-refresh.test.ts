@@ -26,8 +26,10 @@ describe("POST /api/admin/refresh", () => {
     currentUser.mockResolvedValue({ role: "staff" } as never);
     expect((await refresh({ source: "balances" })).status).toBe(403);
 
+    vi.stubEnv("AUTH_MODE", "supabase"); // production: no user = no access
     currentUser.mockResolvedValue(null);
     expect((await refresh({ source: "balances" })).status).toBe(403);
+    vi.unstubAllEnvs();
 
     expect(github).not.toHaveBeenCalled();
   });

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { invoicingUser } from "@/lib/invoicing-gate";
+import { apiGuard } from "@/lib/access/access";
 
 // Take a watched property out of the programme (or put it back), or delete it.
 // Past receipts keep the address they were written with either way.
@@ -9,6 +10,8 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function PATCH(req: NextRequest, { params }: Ctx) {
+  const noAccess = await apiGuard(["invoicing", "edit"]);
+  if (noAccess) return noAccess;
   const g = await invoicingUser();
   if ("res" in g) return g.res;
   const { id } = await params;
@@ -23,6 +26,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 }
 
 export async function DELETE(_req: NextRequest, { params }: Ctx) {
+  const noAccess = await apiGuard(["invoicing", "edit"]);
+  if (noAccess) return noAccess;
   const g = await invoicingUser();
   if ("res" in g) return g.res;
   const { id } = await params;

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { BRAND } from "@/config/brand";
 import { isFeatureEnabled, type FeatureKey } from "@/config/features";
-import { canAccessAccounting } from "@/lib/accounting-access";
+import { getAccess } from "@/lib/access/access";
+import { FEATURE_AREA } from "@/lib/access/catalog";
 import { Logo } from "@/components/Logo";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { SignOutButton } from "@/components/SignOutButton";
@@ -284,10 +285,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const closedSections = parseClosedSections(jar.get(NAV_SECTIONS_COOKIE)?.value);
   const sectionOpen = (heading: string) => !closedSections.includes(sectionId(heading));
 
-  // Accounting carries financial data, so it's gated per-user on top of its
-  // feature flag — admins and anyone in ACCOUNTING_ALLOWED_EMAILS only.
-  const canSee = (feature: FeatureKey) =>
-    isFeatureEnabled(feature) && (feature !== "accounting" || canAccessAccounting(user));
+  // A module shows when its feature flag is on AND the person's access allows
+  // it (Admin → Access; src/lib/access).
+  const access = await getAccess();
+  const canSee = (feature: FeatureKey) => isFeatureEnabled(feature) && access.can(FEATURE_AREA[feature]);
 
   // Names for the top bar's "/ Page" (menu items + the admin pages).
   const pageLinks = [
@@ -391,7 +392,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <span className="nav-label">Notifications</span>
             </Link>
           </div>
-          {user?.role === "admin" && (
+          {access.can("management") && (
             <div className="mt-4 border-t pt-3" style={{ borderColor: "rgba(255,255,255,0.12)" }}>
               <Link
                 href="/management"
@@ -421,8 +422,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               </Link>
             </div>
           )}
-          {user?.role === "admin" && (
+          {(access.can("admin") || access.can("admin.access", "edit")) && (
             <NavSection id={sectionId("Admin")} heading="Admin" initialOpen={sectionOpen("Admin")}>
+              {access.can("admin") && (
+                <>
               <Link
                 href="/admin/data"
                 title="Data sources"
@@ -593,6 +596,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 </svg>
                 <span className="nav-label">Rent reminder email</span>
               </Link>
+                </>
+              )}
+              {access.can("admin.access", "edit") && (
               <Link
                 href="/admin/access"
                 title="Access"
@@ -617,6 +623,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 </svg>
                 <span className="nav-label">Access</span>
               </Link>
+              )}
             </NavSection>
           )}
         </nav>
@@ -636,7 +643,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           }
         >
           <div className="flex min-w-0 items-center gap-3">
-            <MobileNav sections={mobileSections} isAdmin={user?.role === "admin"} version={appVersion()} light />
+            <MobileNav sections={mobileSections} isAdmin={access.can("admin")} version={appVersion()} light />
             {ENV_INDICATOR && (
               <span
                 className="rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider"

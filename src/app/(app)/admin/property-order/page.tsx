@@ -2,10 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatAddress } from "@/lib/format";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { splitMeetingGroups } from "@/lib/meetings";
 import { getPropertyOrder } from "@/lib/meetings-db";
 import { PropertyOrderManager, type OrderItem } from "./PropertyOrderManager";
+import { requireAccess, getAccess } from "@/lib/access/access";
 
 // Admin → Property order: set the custom sequence the houses appear in on the
 // Monday tactical sheet (instead of alphabetical). Rental Units and Squatter
@@ -13,8 +13,8 @@ import { PropertyOrderManager, type OrderItem } from "./PropertyOrderManager";
 export const dynamic = "force-dynamic";
 
 export default async function PropertyOrderPage() {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "admin") notFound();
+  await requireAccess("admin");
+  if (!(await getAccess()).can("admin", "edit")) notFound();
 
   const [properties, order] = await Promise.all([
     prisma.property.findMany({
