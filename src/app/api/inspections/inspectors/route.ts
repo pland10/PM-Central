@@ -3,6 +3,7 @@ import { getInspectionsDb } from "@/lib/inspections/supabase";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isFeatureEnabled } from "@/config/features";
 import type { Inspector } from "@/lib/inspections/types";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Inspectors = the login users on the inspections Supabase project. GET lists
 // them (any signed-in user); PUT renames one (admin only). New inspectors are
@@ -10,6 +11,8 @@ import type { Inspector } from "@/lib/inspections/types";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const noAccess = await apiGuard(["inspections", "view"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("inspections")) {
     return NextResponse.json({ error: "Inspections is disabled." }, { status: 404 });
   }
@@ -38,12 +41,14 @@ export async function GET() {
 }
 
 export async function PUT(req: NextRequest) {
+  const noAccess = await apiGuard(["inspections", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("inspections")) {
     return NextResponse.json({ error: "Inspections is disabled." }, { status: 404 });
   }
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (user.role !== "admin") return NextResponse.json({ error: "Admins only" }, { status: 403 });
+  if (!(await getAccess()).can("admin", "edit")) return NextResponse.json({ error: "Admins only" }, { status: 403 });
 
   const db = getInspectionsDb();
   if (!db) return NextResponse.json({ error: "Not configured" }, { status: 503 });

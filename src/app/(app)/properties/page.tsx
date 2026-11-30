@@ -3,6 +3,7 @@ import { formatAddress, formatCurrency } from "@/lib/format";
 import { BRAND } from "@/config/brand";
 import { SQUATTER_WATCH } from "@/lib/programs";
 import { PropertiesTable, type PropertyRow } from "./PropertiesTable";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ function ownerName(portfolio: {
 }
 
 export default async function PropertiesPage() {
+  await requireAccess("properties");
   // Includes Squatter Watch (home-watch) properties, marked with a Program field
   // and filtered via the Program facet. The headline stats below use only
   // under-management properties so the always-vacant home-watch ones don't skew

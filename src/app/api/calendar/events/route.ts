@@ -3,11 +3,14 @@ import { prisma } from "@/lib/prisma";
 import { requireAdminUser } from "@/lib/admin-gate";
 import { createCalendarEvent } from "@/lib/calendar/db";
 import { calendarOff, notFound, readEvent } from "@/lib/calendar/api";
+import { apiGuard } from "@/lib/access/access";
 
 // Add a close-calendar event. Admin only.
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["calendar", "edit"]);
+  if (noAccess) return noAccess;
   if (calendarOff()) return notFound();
   const gate = await requireAdminUser();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });

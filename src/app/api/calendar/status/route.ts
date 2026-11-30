@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { setTaskStatus } from "@/lib/calendar/db";
 import { calendarOff, notFound } from "@/lib/calendar/api";
+import { apiGuard } from "@/lib/access/access";
 
 // Check a calendar task off (or un-check it): { eventId, period, done } — period
 // is the month "YYYY-MM", or the day "YYYY-MM-DD" for an every-business-day task.
@@ -10,6 +11,8 @@ import { calendarOff, notFound } from "@/lib/calendar/api";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["calendar", "edit"]);
+  if (noAccess) return noAccess;
   if (calendarOff()) return notFound();
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

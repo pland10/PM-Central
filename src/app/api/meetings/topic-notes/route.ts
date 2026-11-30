@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isMeetingDate } from "@/lib/meetings";
 import { upsertTopicNote } from "@/lib/meeting-topics-db";
+import { apiGuard } from "@/lib/access/access";
 
 // Save one topic's note for a strategic-meeting date: { topicId, date, body }.
 // Any signed-in user. An empty body clears the note.
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["meetings", "edit"]);
+  if (noAccess) return noAccess;
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

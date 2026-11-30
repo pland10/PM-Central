@@ -1,6 +1,7 @@
 import { listWorkOrders } from "@/lib/work-orders-dashboard";
 import { noteSummaries } from "@/lib/work-order-notes-db";
 import { WorkOrdersTable } from "./WorkOrdersTable";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,7 @@ export default async function WorkOrdersPage({
 }: {
   searchParams: Promise<{ stage?: string }>;
 }) {
+  await requireAccess("maintenance");
   const { stage } = await searchParams;
   const [rows, notes] = await Promise.all([listWorkOrders(), noteSummaries()]);
 

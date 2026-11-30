@@ -6,6 +6,7 @@ import { isFeatureEnabled } from "@/config/features";
 import type { InvoiceSettings, InvoiceParty } from "@/lib/invoices";
 import { BILLING_PARTIES, DEFAULT_PARTY, partyOf, DEFAULT_BILL_TO } from "@/config/invoicing-parties";
 import { createNumberedInvoice } from "@/lib/invoice-number";
+import { apiGuard } from "@/lib/access/access";
 
 // Create an invoice in PM-Central's single database (Prisma/Postgres). An
 // invoice is inserted immediately to CLAIM its number (as a draft), then edited.
@@ -26,6 +27,8 @@ function addDays(iso: string, days: number): string {
 }
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["invoicing", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("invoicing")) {
     return NextResponse.json({ error: "Invoicing is disabled." }, { status: 404 });
   }

@@ -1,12 +1,12 @@
 import { notFound } from "next/navigation";
 import { requireFeature } from "@/config/features";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { canAccessAccounting } from "@/lib/accounting-access";
+
 import { fetchManagementDraws, isRentvineConfigured } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import { fetchBatchedMap, listBatchesWithItems, mergeBatched } from "@/lib/payout-batches";
 import { AccountingTabs } from "../AccountingTabs";
 import { ManagementDraws } from "../ManagementDraws";
+import { requireAccess, getAccess } from "@/lib/access/access";
 
 // Accounting → Rentvine Transactions tab: the management-company trust draws
 // (PMI Lighthouse + Reimbursable) read live from Rentvine, with the batching
@@ -17,8 +17,9 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export default async function RentvineTransactionsPage() {
+  await requireAccess("accounting");
   requireFeature("accounting");
-  if (!canAccessAccounting(await getCurrentUser())) notFound();
+  if (!(await getAccess()).can("accounting")) notFound();
   return (
     <div className="mx-auto max-w-6xl">
       <h1 className="text-lg font-semibold text-ink">Accounting</h1>

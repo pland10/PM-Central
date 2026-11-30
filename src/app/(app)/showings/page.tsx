@@ -4,10 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { listTtMessages } from "@/lib/tenantturner/messages-db";
 import { isUpcomingShowing } from "@/lib/showings-upcoming";
 import { ShowingsTable } from "./ShowingsTable";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function ShowingsPage() {
+  await requireAccess("showings");
   requireFeature("showings");
   const [rows, messages] = await Promise.all([listShowings(), listTtMessages(prisma)]);
 

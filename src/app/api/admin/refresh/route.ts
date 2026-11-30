@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { getDataSource } from "@/config/data-sources";
 import { dispatchSource, hasDispatchToken } from "@/lib/dispatch";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Admin-only: trigger an off-cycle refresh by dispatching the data source's
 // GitHub Actions workflow. Needs GITHUB_DISPATCH_TOKEN (a fine-grained token
@@ -10,8 +10,9 @@ import { dispatchSource, hasDispatchToken } from "@/lib/dispatch";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "admin") {
+  const noAccess = await apiGuard(["admin", "edit"]);
+  if (noAccess) return noAccess;
+  if (!(await getAccess()).can("admin", "edit")) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 

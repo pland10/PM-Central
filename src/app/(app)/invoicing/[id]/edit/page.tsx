@@ -4,10 +4,12 @@ import { requireFeature } from "@/config/features";
 import { loadInvoiceById } from "@/lib/invoicing-query";
 import { listPropertyOptions } from "@/lib/property-options";
 import { InvoiceEditor } from "./InvoiceEditor";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function InvoiceEditPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAccess("invoicing", "edit");
   requireFeature("invoicing");
   const { id } = await params;
 

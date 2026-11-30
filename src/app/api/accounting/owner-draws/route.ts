@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isFeatureEnabled } from "@/config/features";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { canAccessAccounting, canApproveOwnerDraws } from "@/lib/accounting-access";
 import { drawFigures, isMonthKey, monthKeyET, type DrawSnapshot } from "@/lib/owner-draws";
 import { getDrawRecord, setDrawOverride, setDrawStatus, type DrawField } from "@/lib/owner-draws-db";
 import { loadOwnerDrawData } from "@/lib/owner-draws-rentvine";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Accounting → Owner Draws: save one change to one owner's row for a month.
 //   { month, portfolioId, action, field?, value?, expectDue? }
@@ -23,9 +23,11 @@ const MAX_AMOUNT = 10_000_000;
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["accounting", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("accounting")) return bad("Not found.", 404);
   const user = await getCurrentUser();
-  if (!canAccessAccounting(user)) return bad("Not found.", 404);
+  if (!(await getAccess()).can("accounting")) return bad("Not found.", 404);
   const by = user ? user.name || user.email || "user" : "admin";
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -64,7 +66,7 @@ export async function POST(req: NextRequest) {
     }
     case "approve":
     case "paid": {
-      if (action === "approve" && !canApproveOwnerDraws(user)) return bad("Only the approver can approve draws.", 403);
+      if (action === "approve" && !(await getAccess()).can("accounting.approve", "edit")) return bad("Only the approver can approve draws.", 403);
       let snapshot: DrawSnapshot | null = null;
       if (!current?.snapshot) {
         const snap = await liveSnapshot();
@@ -87,7 +89,7 @@ export async function POST(req: NextRequest) {
     }
     case "unapprove":
     case "unpaid": {
-      if (action === "unapprove" && !canApproveOwnerDraws(user)) return bad("Only the approver can undo an approval.", 403);
+      if (action === "unapprove" && !(await getAccess()).can("accounting.approve", "edit")) return bad("Only the approver can undo an approval.", 403);
       await setDrawStatus(month, portfolioId, action === "unapprove" ? "approved" : "paid", false, by, null);
       break;
     }

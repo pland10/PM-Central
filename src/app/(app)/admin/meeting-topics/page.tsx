@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isMeetingDate, meetingDateOptions, nestTopics, tuesdayOf } from "@/lib/meetings";
 import { listStructureSafe } from "@/lib/meeting-topics-db";
 import { MeetingTopicsManager } from "./MeetingTopicsManager";
+import { requireAccess, getAccess } from "@/lib/access/access";
 
 // Admin → Meeting topics: the Sections and Topics that make up the Tuesday
 // strategic meeting agenda (see /meetings/strategic).
@@ -14,8 +14,8 @@ export default async function MeetingTopicsAdminPage({
 }: {
   searchParams: Promise<{ date?: string }>;
 }) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "admin") notFound();
+  await requireAccess("admin");
+  if (!(await getAccess()).can("admin", "edit")) notFound();
 
   // The agenda is per meeting date; default to next week's (the one being planned).
   const { date: raw } = await searchParams;

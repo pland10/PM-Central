@@ -4,11 +4,14 @@ import { requireAdminUser } from "@/lib/admin-gate";
 import { getDigestRecipients, setDigestRecipients } from "@/lib/calendar/db";
 import { parseRecipients } from "@/lib/calendar/daily-summary";
 import { calendarOff, notFound } from "@/lib/calendar/api";
+import { apiGuard } from "@/lib/access/access";
 
 // Calendar settings: who gets the daily summary email. Admin only.
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const noAccess = await apiGuard(["calendar", "view"]);
+  if (noAccess) return noAccess;
   if (calendarOff()) return notFound();
   const gate = await requireAdminUser();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });
@@ -21,6 +24,8 @@ export async function GET() {
 }
 
 export async function PUT(req: NextRequest) {
+  const noAccess = await apiGuard(["calendar", "edit"]);
+  if (noAccess) return noAccess;
   if (calendarOff()) return notFound();
   const gate = await requireAdminUser();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });

@@ -1,7 +1,5 @@
 import { notFound } from "next/navigation";
 import { requireFeature } from "@/config/features";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { canAccessAccounting, canApproveOwnerDraws } from "@/lib/accounting-access";
 import { buildDrawRows, isMonthKey, monthKeyET, prevMonthKey } from "@/lib/owner-draws";
 import { listDrawMonths, listDrawRecords } from "@/lib/owner-draws-db";
 import { loadOwnerDrawData } from "@/lib/owner-draws-rentvine";
@@ -9,6 +7,7 @@ import { ownerDrawNoteSummaries } from "@/lib/owner-draw-notes-db";
 import { AccountingTabs } from "../AccountingTabs";
 import { LiveStatus } from "./LiveStatus";
 import { OwnerDraws } from "./OwnerDraws";
+import { requireAccess, getAccess } from "@/lib/access/access";
 
 // Accounting → Owner Draws: the monthly owner payout sheet. Balance, reserve
 // and unpaid bills come live from Rentvine for the current month (editable per
@@ -17,9 +16,9 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export default async function OwnerDrawsPage({ searchParams }: { searchParams: Promise<{ month?: string; refresh?: string }> }) {
+  await requireAccess("accounting");
   requireFeature("accounting");
-  const user = await getCurrentUser();
-  if (!canAccessAccounting(user)) notFound();
+  if (!(await getAccess()).can("accounting")) notFound();
 
   const thisMonth = monthKeyET();
   const params = await searchParams;
@@ -63,7 +62,7 @@ export default async function OwnerDrawsPage({ searchParams }: { searchParams: P
         months={months}
         isCurrent={isCurrent}
         initialRows={rows}
-        canApprove={canApproveOwnerDraws(user)}
+        canApprove={(await getAccess()).can("accounting.approve", "edit")}
         rentvineAccount={rentvineAccount}
         noteSummaries={noteSummaries}
       />

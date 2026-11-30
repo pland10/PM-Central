@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiGuard } from "@/lib/access/access";
 import { syncStatusRows } from "@/lib/search-db";
 import { isFeatureEnabled } from "@/config/features";
 
@@ -14,6 +15,8 @@ export const dynamic = "force-dynamic";
 const SEARCH_JOBS = new Set(["tasks", "activity_refresh", "rentvine_chat", "rent_settlements"]);
 
 export async function GET() {
+  const noAccess = await apiGuard(["search"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("search")) return NextResponse.json({}, { status: 404 });
 
   let rows;

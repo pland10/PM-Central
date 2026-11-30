@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isFeatureEnabled } from "@/config/features";
+import { apiGuard } from "@/lib/access/access";
 
 // Update an invoice (partial, over an allowlist) or discard a draft.
 // Stale-copy guard: the editor sends base_updated_at (the version it loaded or
@@ -33,6 +34,8 @@ const FIELD_MAP: Record<string, string> = {
 const STATUSES = new Set(["draft", "sent", "paid"]);
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const noAccess = await apiGuard(["invoicing", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("invoicing")) {
     return NextResponse.json({ error: "Invoicing is disabled." }, { status: 404 });
   }
@@ -96,6 +99,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const noAccess = await apiGuard(["invoicing", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("invoicing")) {
     return NextResponse.json({ error: "Invoicing is disabled." }, { status: 404 });
   }

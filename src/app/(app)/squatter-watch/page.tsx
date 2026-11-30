@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { formatAddress } from "@/lib/format";
 import { SQUATTER_WATCH } from "@/lib/programs";
 import { SquatterWatchTable, type SwRow } from "./SquatterWatchTable";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ function ownerName(portfolio: {
 }
 
 export default async function SquatterWatchPage() {
+  await requireAccess("squatterWatch");
   const properties = await prisma.property.findMany({
     // Active only, like the other property pages — deactivated (former-client)
     // properties are imported too, for the Meetings page.

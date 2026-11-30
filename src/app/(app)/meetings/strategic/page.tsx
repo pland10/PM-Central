@@ -1,9 +1,9 @@
-import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { requireFeature } from "@/config/features";
 import { isMeetingDate, meetingDateOptions, nestTopics, tuesdayOf } from "@/lib/meetings";
 import { listStructureSafe, topicNotesForDate, topicPreviousNotes } from "@/lib/meeting-topics-db";
 import { MeetingTabs } from "../MeetingTabs";
 import { StrategicSheet, type StrategicSection } from "./StrategicSheet";
+import { requireAccess, getAccess } from "@/lib/access/access";
 
 // Tuesday strategic meeting: walk that week's admin-managed agenda (sections →
 // topics), taking a dated note on each topic. Date defaults to this week's Tuesday.
@@ -14,8 +14,8 @@ export default async function StrategicMeetingPage({
 }: {
   searchParams: Promise<{ date?: string }>;
 }) {
+  await requireAccess("meetings");
   requireFeature("meetings");
-  const user = await getCurrentUser();
   const { date: raw } = await searchParams;
   const date = isMeetingDate(raw) ? raw : tuesdayOf(new Date());
 
@@ -59,7 +59,7 @@ export default async function StrategicMeetingPage({
         date={date}
         dateOptions={meetingDateOptions(new Date(), 2, 8)}
         sections={nested}
-        canManage={user?.role === "admin"}
+        canManage={(await getAccess()).can("admin", "edit")}
       />
     </div>
   );

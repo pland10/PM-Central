@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { invoicingUser } from "@/lib/invoicing-gate";
+import { apiGuard } from "@/lib/access/access";
 
 // Add an address to the Squatter Watch programme list (what receipts can
 // reference): a Rentvine property picked from PM-Central, or a typed address
@@ -9,6 +10,8 @@ import { invoicingUser } from "@/lib/invoicing-gate";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["invoicing", "edit"]);
+  if (noAccess) return noAccess;
   const g = await invoicingUser();
   if ("res" in g) return g.res;
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;

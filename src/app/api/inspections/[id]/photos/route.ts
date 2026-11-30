@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isFeatureEnabled } from "@/config/features";
 import { setPhotoLabel } from "@/lib/inspections/db";
 import { shrinkPhoto } from "@/lib/photo-shrink";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Upload a photo to the inspection-photos bucket (Supabase Storage) and record
 // it in the single DB (Prisma), or delete one. The row lives in Postgres; the
@@ -14,6 +15,8 @@ export const dynamic = "force-dynamic";
 const ALLOWED = [".jpg", ".jpeg", ".png", ".gif", ".heic", ".heif", ".webp", ".bmp"];
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const noAccess = await apiGuard(["inspections", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("inspections")) {
     return NextResponse.json({ error: "Inspections is disabled." }, { status: 404 });
   }
@@ -86,6 +89,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 // (its creator) or an admin may delete. Accepts a single ?photoId=<n> or a
 // multiselect ?photoIds=<n,n,n>.
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const noAccess = await apiGuard(["inspections", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("inspections")) {
     return NextResponse.json({ error: "Inspections is disabled." }, { status: 404 });
   }
@@ -106,7 +111,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   });
   if (!insp) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const isOwner = !!insp.created_by_user_id && insp.created_by_user_id === me.id;
-  if (me.role !== "admin" && !isOwner) {
+  if (!(await getAccess()).can("actions.delete", "edit") && !isOwner) {
     return NextResponse.json(
       { error: "Only the inspection owner or an admin can delete photos." },
       { status: 403 }

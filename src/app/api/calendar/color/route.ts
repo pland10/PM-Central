@@ -5,6 +5,7 @@ import { listStaff } from "@/lib/staff";
 import { setUserColor } from "@/lib/calendar/colors-db";
 import { isCalendarColor } from "@/lib/calendar/colors";
 import { calendarOff, notFound } from "@/lib/calendar/api";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Set a calendar color: { color } from the set in src/lib/calendar/colors.ts.
 // Anyone can set their own; an admin can also set someone else's ({ color,
@@ -13,6 +14,8 @@ import { calendarOff, notFound } from "@/lib/calendar/api";
 export const dynamic = "force-dynamic";
 
 export async function PUT(req: NextRequest) {
+  const noAccess = await apiGuard(["calendar", "edit"]);
+  if (noAccess) return noAccess;
   if (calendarOff()) return notFound();
   const user = await getCurrentUser();
   if (!user?.email) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -23,7 +26,7 @@ export async function PUT(req: NextRequest) {
   const target = typeof b?.email === "string" && b.email.trim() ? b.email.trim().toLowerCase() : me;
   const staff = target !== me ? await listStaff().catch(() => []) : [];
   if (target !== me) {
-    if (user.role !== "admin") return NextResponse.json({ error: "Only admins can set someone else's color." }, { status: 403 });
+    if (!(await getAccess()).can("admin", "edit")) return NextResponse.json({ error: "Only admins can set someone else's color." }, { status: 403 });
     if (!staff.some((s) => s.email.toLowerCase() === target)) {
       return NextResponse.json({ error: "Pick someone who uses PM Central." }, { status: 400 });
     }

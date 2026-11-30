@@ -6,6 +6,7 @@ import type { InspectionDetail } from "@/lib/inspections/types";
 import { InspectionForm } from "../../InspectionForm";
 import { MoveInForm } from "../../MoveInForm";
 import { isMoveInType } from "@/lib/inspections/move-in-template";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export default async function EditInspectionPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireAccess("inspections", "edit");
   requireFeature("inspections");
   const id = Number((await params).id);
   if (!Number.isFinite(id)) notFound();

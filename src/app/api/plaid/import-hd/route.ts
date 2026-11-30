@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isFeatureEnabled } from "@/config/features";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { canAccessAccounting } from "@/lib/accounting-access";
 import { parseHdInvoicesCsv } from "@/lib/hd-invoices";
 import { upsertHdInvoices } from "@/lib/hd-invoices-db";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Import a Home Depot Pro "Invoices by Statement Date" CSV into Bank
 // Transactions. The Home Depot Pro card (Citi) isn't on Plaid, so its charges
@@ -17,11 +16,12 @@ export const dynamic = "force-dynamic";
 const MAX_BYTES = 2_000_000;
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["accounting", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("accounting")) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
-  const user = await getCurrentUser();
-  if (!canAccessAccounting(user)) {
+  if (!(await getAccess()).can("accounting")) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
 

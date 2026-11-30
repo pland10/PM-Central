@@ -3,6 +3,7 @@ import { requireFeature } from "@/config/features";
 import { InspectionForm } from "../InspectionForm";
 import { MoveInForm } from "../MoveInForm";
 import { isMoveInType } from "@/lib/inspections/move-in-template";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ export default async function NewInspectionPage({
 }: {
   searchParams: Promise<{ type?: string }>;
 }) {
+  await requireAccess("inspections", "edit");
   requireFeature("inspections");
   const moveIn = isMoveInType((await searchParams).type);
   return (

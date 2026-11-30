@@ -5,6 +5,7 @@ import { listStaff } from "@/lib/staff";
 import { getTech, setTech } from "@/lib/work-order-tech-db";
 import { resolveWorkOrderId } from "@/lib/created-work-orders";
 import { notifyWorkOrderAssigned } from "@/lib/notify-wo-assigned";
+import { apiGuard } from "@/lib/access/access";
 
 // Assign (or clear) the in-house tech on a work order: { woId, techEmail|null,
 // woNumber? }. Any signed-in user; the tech must be a PM-Central user. On a new
@@ -12,6 +13,8 @@ import { notifyWorkOrderAssigned } from "@/lib/notify-wo-assigned";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["maintenance", "edit"]);
+  if (noAccess) return noAccess;
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

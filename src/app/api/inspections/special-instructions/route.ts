@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isFeatureEnabled } from "@/config/features";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Manage the special-instruction library and which houses each applies to.
 // Admin only. Stored in the single DB (pmi_inspect_special_instructions +
@@ -12,12 +13,14 @@ async function requireAdmin() {
   if (!isFeatureEnabled("inspections")) return { error: "Inspections is disabled.", status: 404 as const };
   const user = await getCurrentUser();
   if (!user) return { error: "Unauthorized", status: 401 as const };
-  if (user.role !== "admin") return { error: "Admins only", status: 403 as const };
+  if (!(await getAccess()).can("admin", "edit")) return { error: "Admins only", status: 403 as const };
   return { ok: true as const };
 }
 
 // Create a new special instruction, optionally assigned to properties.
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["inspections", "edit"]);
+  if (noAccess) return noAccess;
   const gate = await requireAdmin();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });
 
@@ -42,6 +45,8 @@ export async function POST(req: NextRequest) {
 
 // Update an instruction: rename and/or replace its property assignments.
 export async function PUT(req: NextRequest) {
+  const noAccess = await apiGuard(["inspections", "edit"]);
+  if (noAccess) return noAccess;
   const gate = await requireAdmin();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });
 
@@ -70,6 +75,8 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const noAccess = await apiGuard(["inspections", "edit"]);
+  if (noAccess) return noAccess;
   const gate = await requireAdmin();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });
 
