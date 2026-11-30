@@ -21,13 +21,27 @@ describe("canAccessAccounting", () => {
     expect(canAccessAccounting(null)).toBe(true);
   });
 
-  it("allows admins", () => {
+  it("allows admins while no allowlist is set", () => {
     expect(canAccessAccounting(user({ role: "admin" }))).toBe(true);
   });
 
   it("denies non-admins by default", () => {
     expect(canAccessAccounting(user({ role: "user" }))).toBe(false);
     expect(canAccessAccounting(user({ role: "inspector" }))).toBe(false);
+  });
+
+  it("when ACCOUNTING_ALLOWED_EMAILS is set, only those people get in — admins too", () => {
+    vi.stubEnv("ACCOUNTING_ALLOWED_EMAILS", "paul@pmilighthouse.com, pam@pmilighthouse.com");
+    expect(canAccessAccounting(user({ role: "admin", email: "paul@pmilighthouse.com" }))).toBe(true);
+    expect(canAccessAccounting(user({ role: "user", email: "pam@pmilighthouse.com" }))).toBe(true);
+    expect(canAccessAccounting(user({ role: "admin", email: "otheradmin@pmilighthouse.com" }))).toBe(false);
+    expect(canAccessAccounting(user({ role: "admin", email: null as unknown as string }))).toBe(false);
+  });
+
+  it("a blank or whitespace list falls back to admins (so a typo can't lock everyone out)", () => {
+    vi.stubEnv("ACCOUNTING_ALLOWED_EMAILS", " , ");
+    expect(canAccessAccounting(user({ role: "admin" }))).toBe(true);
+    expect(canAccessAccounting(user({ role: "user" }))).toBe(false);
   });
 
   it("allows a non-admin whose email is in the allowlist (case-insensitive)", () => {

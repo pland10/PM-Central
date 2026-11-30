@@ -19,17 +19,20 @@ function shortDate(iso: string | null): string {
 }
 
 // Same rule as canAccessAccounting (src/lib/accounting-access.ts), applied to a
-// Supabase user record: admins (role claim, or the inspection app's
-// can_delete / can_edit_all flags) plus ACCOUNTING_ALLOWED_EMAILS.
+// Supabase user record: when ACCOUNTING_ALLOWED_EMAILS is set, exactly those
+// people; otherwise admins (role claim, or the inspection app's can_delete /
+// can_edit_all flags).
 export function isAccountingStaff(
   appMetadata: Record<string, unknown> | undefined,
   email: string,
   allowedEmails: string[]
 ): boolean {
+  if (allowedEmails.length) {
+    const e = email.trim().toLowerCase();
+    return !!e && allowedEmails.includes(e);
+  }
   const app = appMetadata ?? {};
-  if (app.role === "admin" || app.can_delete === true || app.can_edit_all === true) return true;
-  const e = email.trim().toLowerCase();
-  return !!e && allowedEmails.includes(e);
+  return app.role === "admin" || app.can_delete === true || app.can_edit_all === true;
 }
 
 export function transactionNoteEmail(n: {
