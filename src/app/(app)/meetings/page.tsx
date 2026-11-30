@@ -5,7 +5,7 @@ import { isMeetingDate, meetingDateOptions, mondayOf, propertyPeople, splitMeeti
 import { getPropertyOrder, notesForDate, previousNotes, removedPropertyIds, woNeededForDate } from "@/lib/meetings-db";
 import { MeetingSheet, type MeetingRow } from "./MeetingSheet";
 import { MeetingTabs } from "./MeetingTabs";
-import { requireAccess } from "@/lib/access/access";
+import { getDataView, requireAccess } from "@/lib/access/access";
 
 // Monday tactical meeting: walk every house (Rental Units, then Squatter Watch),
 // take a dated note on each. Date defaults to this week's Monday; ?date= picks a
@@ -18,6 +18,7 @@ export default async function MeetingsPage({
   searchParams: Promise<{ date?: string }>;
 }) {
   await requireAccess("meetings");
+  const view = await getDataView();
   requireFeature("meetings");
   const { date: raw } = await searchParams;
   const date = isMeetingDate(raw) ? raw : mondayOf(new Date());
@@ -51,6 +52,11 @@ export default async function MeetingsPage({
     woNeededForDate(date).catch(() => new Set<string>()),
   ]);
 
+  // Admin → Access: owner / tenant names only for people allowed to see them.
+  const hidePeople = (pp: { owner: string | null; tenants: string[] }) => ({
+    owner: view.ownerNames ? pp.owner : null,
+    tenants: view.tenantNames ? pp.tenants : [],
+  });
   const toRow = (p: (typeof properties)[number]): MeetingRow => {
     const label = p.name || p.street1;
     return {
@@ -63,7 +69,7 @@ export default async function MeetingsPage({
       note: notes[p.id] ?? "",
       lastNote: prior[p.id] ?? null,
       woNeeded: woNeeded.has(p.id),
-      ...propertyPeople(p),
+      ...hidePeople(propertyPeople(p)),
     };
   };
 

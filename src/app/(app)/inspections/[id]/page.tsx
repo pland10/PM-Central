@@ -18,7 +18,7 @@ import { ResolveActions } from "../ResolveActions";
 import { MoveInDetailBody } from "../MoveInDetailBody";
 import { PhotoGallery } from "../PhotoGallery";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { requireAccess, getAccess } from "@/lib/access/access";
+import { requireAccess, getAccess, getDataView } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +42,13 @@ export default async function InspectionDetailPage({
 
   const detail = await getInspectionDetail(inspectionId);
   if (!detail) notFound();
-  const { inspection: insp, property, checklist, photos, workItems } = detail;
+  const { property, checklist, photos, workItems } = detail;
+  // Admin → Access: move-in tenant names only for people allowed to see them.
+  const view = await getDataView();
+  const insp =
+    view.tenantNames || !detail.inspection.meta
+      ? detail.inspection
+      : { ...detail.inspection, meta: { ...detail.inspection.meta, tenantNames: undefined, tenantSigName: undefined } };
 
   // Photos can be deleted by an admin or by the inspection's owner (its creator).
   const me = await getCurrentUser();

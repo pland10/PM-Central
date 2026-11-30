@@ -2,7 +2,7 @@ import { requireFeature } from "@/config/features";
 import { formatCurrency } from "@/lib/format";
 import { fetchSecurityDeposits, isRentvineConfigured } from "@/lib/security-deposits";
 import { SecurityDepositsTable } from "./SecurityDepositsTable";
-import { requireAccess } from "@/lib/access/access";
+import { getDataView, requireAccess } from "@/lib/access/access";
 
 // Live security-deposit breakdown from Rentvine, showing the honest trust
 // liability: PMI-held on active leases, PMI-held pending refund (moved out),
@@ -13,6 +13,8 @@ export const maxDuration = 60;
 
 export default async function SecurityDepositsPage() {
   await requireAccess("securityDeposits");
+  await requireAccess("data.tenantMoney"); // deposits are tenant money
+  const view = await getDataView();
   requireFeature("securityDeposits");
 
   if (!isRentvineConfigured()) {
@@ -41,7 +43,12 @@ export default async function SecurityDepositsPage() {
     );
   }
 
-  const { rows, summary, asOf } = result;
+  const { summary, asOf } = result;
+  const rows = result.rows.map((r) => ({
+    ...r,
+    tenant: view.tenantNames ? r.tenant : "—",
+    portfolio: view.ownerNames ? r.portfolio : "—",
+  }));
   const pmiTotal = summary.pmiHeldActive + summary.pmiHeldMovedOut;
 
   return (

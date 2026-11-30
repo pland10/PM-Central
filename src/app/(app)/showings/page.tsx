@@ -4,14 +4,29 @@ import { prisma } from "@/lib/prisma";
 import { listTtMessages } from "@/lib/tenantturner/messages-db";
 import { isUpcomingShowing } from "@/lib/showings-upcoming";
 import { ShowingsTable } from "./ShowingsTable";
-import { requireAccess } from "@/lib/access/access";
+import { getDataView, requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function ShowingsPage() {
   await requireAccess("showings");
   requireFeature("showings");
-  const [rows, messages] = await Promise.all([listShowings(), listTtMessages(prisma)]);
+  const view = await getDataView();
+  const [allRows, allMessages] = await Promise.all([listShowings(), listTtMessages(prisma)]);
+  // Admin → Access: without "Prospect contact info", no lead details or texts.
+  const rows = view.prospects || !allRows
+    ? allRows
+    : allRows.map((r) => ({
+        ...r,
+        leadName: null,
+        leadEmail: null,
+        leadPhone: null,
+        leadComments: null,
+        leadQuestions: [],
+        leadQualified: null,
+        feedbackComments: null,
+      }));
+  const messages = view.prospects ? allMessages : [];
 
   if (!rows) {
     return (

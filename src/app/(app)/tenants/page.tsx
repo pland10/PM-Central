@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { formatAddress } from "@/lib/format";
 import { TenantsTable, type TenantRow } from "./TenantsTable";
-import { requireAccess } from "@/lib/access/access";
+import { getDataView, requireAccess } from "@/lib/access/access";
+import { redactRows } from "@/lib/access/data-view";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,8 @@ function fullName(c: {
 
 export default async function TenantsPage() {
   await requireAccess("tenants");
+  await requireAccess("data.tenantNames"); // a tenant list is names
+  const view = await getDataView();
   const links = await prisma.leaseTenant.findMany({
     include: {
       contact: true,
@@ -22,7 +25,7 @@ export default async function TenantsPage() {
     },
   });
 
-  const rows: TenantRow[] = links
+  const all: TenantRow[] = links
     .filter((lt) => lt.lease.status === "active")
     .map((lt) => ({
       id: lt.id,
@@ -36,6 +39,8 @@ export default async function TenantsPage() {
       endISO: lt.lease.endDate ? lt.lease.endDate.toISOString() : null,
       status: lt.lease.status,
     }));
+  // Admin → Access: blank what this person can't see before it leaves the server.
+  const rows = redactRows(all, view, { email: "tenantContact", phone: "tenantContact", startISO: "leaseTerms", endISO: "leaseTerms" });
 
   return (
     <div className="mx-auto max-w-6xl">

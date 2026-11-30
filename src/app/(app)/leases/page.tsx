@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { formatAddress, formatCurrency } from "@/lib/format";
 import { LeasesTable, type LeaseRow } from "./LeasesTable";
-import { requireAccess } from "@/lib/access/access";
+import { getDataView, requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,8 @@ function tenantLabel(
 
 export default async function LeasesPage() {
   await requireAccess("leases");
+  await requireAccess("data.leaseTerms"); // the lease list is rent and terms
+  const view = await getDataView();
   const leases = await prisma.lease.findMany({
     include: {
       unit: { include: { property: true } },
@@ -30,7 +32,7 @@ export default async function LeasesPage() {
     propertyId: l.unit.property.id,
     propertyAddress: formatAddress(l.unit.property),
     unit: l.unit.unitNumber,
-    tenant: tenantLabel(l.tenants),
+    tenant: view.tenantNames ? tenantLabel(l.tenants) : "—",
     rent: l.rent,
     startISO: l.startDate ? l.startDate.toISOString() : null,
     endISO: l.endDate ? l.endDate.toISOString() : null,

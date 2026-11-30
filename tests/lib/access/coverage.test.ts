@@ -19,6 +19,7 @@ const PAGE_EXEMPT: Record<string, string> = {
   "src/app/(app)/notifications/page.tsx": "your own notification settings",
   "src/app/(app)/contacts/page.tsx": "placeholder, no data",
   "src/app/(app)/accounting/transactions/page.tsx": "redirect only",
+  "src/app/login/page.tsx": "the sign-in page",
 };
 const API_EXEMPT_PREFIX: Record<string, string> = {
   "src/app/api/cron/": "server jobs, CRON_SECRET",
@@ -30,7 +31,7 @@ const API_EXEMPT_PREFIX: Record<string, string> = {
 
 describe("access coverage", () => {
   it("every page checks access", () => {
-    const missing = walk(join(root, "src/app/(app)"), "page.tsx").filter(
+    const missing = walk(join(root, "src/app"), "page.tsx").filter(
       (f) => !PAGE_EXEMPT[f] && !/requireAccess\(/.test(readFileSync(join(root, f), "utf8"))
     );
     expect(missing).toEqual([]);

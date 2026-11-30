@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireFeature } from "@/config/features";
+import { requireAccess } from "@/lib/access/access";
 import { partyOf } from "@/config/invoicing-parties";
 import { loadReceipt } from "@/lib/receipts-db";
 import { receiptTotal } from "@/lib/receipts";
@@ -11,6 +12,7 @@ import { PrintToolbar } from "../../invoice-print/[id]/PrintToolbar";
 export const dynamic = "force-dynamic";
 
 export default async function ReceiptPrintPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAccess("invoicing");
   requireFeature("invoicing");
   const { id } = await params;
   const r = await loadReceipt(id);

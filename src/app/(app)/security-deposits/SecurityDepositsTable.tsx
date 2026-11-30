@@ -1,6 +1,7 @@
 "use client";
 
 import { DataTable, type Column } from "@/components/DataTable";
+import { useVisibleColumns } from "@/components/DataViewContext";
 import { formatCurrency } from "@/lib/format";
 import type { DepositRow } from "@/lib/security-deposits";
 
@@ -11,7 +12,7 @@ function classify(r: DepositRow): { label: string; cls: string } {
 }
 
 export function SecurityDepositsTable({ rows }: { rows: DepositRow[] }) {
-  const columns: Column<DepositRow>[] = [
+  const allColumns: Column<DepositRow>[] = [
     {
       key: "address",
       header: "Property",
@@ -70,6 +71,8 @@ export function SecurityDepositsTable({ rows }: { rows: DepositRow[] }) {
       render: (r) => <span className="font-medium text-slate-800">{formatCurrency(r.total)}</span>,
     },
   ];
+  // Admin → Access: hide columns whose data was withheld on the server.
+  const columns = useVisibleColumns(allColumns, { tenant: "tenantNames", portfolio: "ownerNames" });
 
   return (
     <DataTable

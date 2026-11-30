@@ -1,12 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { formatCurrency } from "@/lib/format";
 import { PortfoliosTable, type PortfolioRow } from "./PortfoliosTable";
-import { requireAccess } from "@/lib/access/access";
+import { getDataView, requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function PortfoliosPage() {
   await requireAccess("portfolios");
+  await requireAccess("data.ownerNames"); // portfolios are the owners
+  const view = await getDataView();
   const portfolios = await prisma.portfolio.findMany({
     include: {
       properties: { include: { units: { include: { leases: true } } } },
@@ -33,7 +35,7 @@ export default async function PortfoliosPage() {
       propertyCount: pf.properties.length,
       unitCount,
       occupied,
-      rentRoll,
+      rentRoll: view.leaseTerms ? rentRoll : 0,
     };
   });
 
@@ -44,8 +46,8 @@ export default async function PortfoliosPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight">Portfolios</h1>
         <p className="mt-1 text-sm text-slate-500">
-          {portfolios.length} owner{portfolios.length === 1 ? "" : "s"} ·{" "}
-          {formatCurrency(totalRentRoll)}/mo in rent roll across the book.
+          {portfolios.length} owner{portfolios.length === 1 ? "" : "s"}
+          {view.leaseTerms && <> · {formatCurrency(totalRentRoll)}/mo in rent roll across the book.</>}
         </p>
       </div>
 

@@ -30,6 +30,8 @@ export default async function EditInspectionPage({
     photos: detail.photos,
   };
   const moveIn = isMoveInType(detail.inspection.inspection_type);
+  // The move-in form shows and re-saves tenant names, so editing one needs them.
+  if (moveIn) await requireAccess("data.tenantNames");
 
   return (
     <div className="mx-auto max-w-2xl">
