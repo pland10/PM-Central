@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyCitiLogin } from "@/lib/citi-hd-portal";
+import { CITI_HD_SELECTORS, classifyCitiLogin, classifyInvoicePage } from "@/lib/citi-hd-portal";
 
 describe("classifyCitiLogin", () => {
   it("is ok once the Sign Off link shows and the password box is gone", () => {
@@ -25,5 +25,21 @@ describe("classifyCitiLogin", () => {
 
   it("falls back to unknown", () => {
     expect(classifyCitiLogin({ signedIn: false, passwordFieldVisible: false, text: "Something else" })).toBe("unknown");
+  });
+});
+
+describe("classifyInvoicePage", () => {
+  it("downloads when the Download List button is there", () => {
+    expect(classifyInvoicePage({ downloadListVisible: true, noInvoicesVisible: false })).toBe("download");
+  });
+
+  it("is empty (not a failure) when Citi shows its no-invoices placeholder", () => {
+    // Nov 28, 2026: a new statement period with no invoices yet hides Download List.
+    expect(classifyInvoicePage({ downloadListVisible: false, noInvoicesVisible: true })).toBe("empty");
+    expect(CITI_HD_SELECTORS.noInvoices).toBe("#noInvoicesPlaceholder");
+  });
+
+  it("is unknown when neither shows (the page changed)", () => {
+    expect(classifyInvoicePage({ downloadListVisible: false, noInvoicesVisible: false })).toBe("unknown");
   });
 });
