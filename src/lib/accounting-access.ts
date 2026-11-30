@@ -6,9 +6,9 @@ import type { AppUser } from "@/lib/auth/supabase-server";
 // every logged-in user.
 //
 // Allowed:
-//   - Admins (role resolved from Supabase app_metadata — can't be spoofed).
-//   - Anyone whose email is in ACCOUNTING_ALLOWED_EMAILS (comma-separated),
-//     for naming specific non-admin people (e.g. a bookkeeper).
+//   - When ACCOUNTING_ALLOWED_EMAILS (comma-separated) is set: exactly those
+//     people — admins not on the list are kept out too.
+//   - When it's unset/blank: admins (role from Supabase app_metadata).
 //   - The Basic-Auth operator (no Supabase user) — a single shared admin login,
 //     consistent with the rest of the app.
 
@@ -22,9 +22,10 @@ export function accountingAllowedEmails(): string[] {
 export function canAccessAccounting(user: AppUser | null): boolean {
   // Basic-Auth mode: no Supabase user, the single operator is the admin.
   if (!user) return true;
-  if (user.role === "admin") return true;
-  const email = (user.email || "").toLowerCase();
-  return !!email && accountingAllowedEmails().includes(email);
+  const allowed = accountingAllowedEmails();
+  if (!allowed.length) return user.role === "admin";
+  const email = (user.email || "").trim().toLowerCase();
+  return !!email && allowed.includes(email);
 }
 
 // Who may approve an owner draw (Accounting → Owner Draws). The coordinator

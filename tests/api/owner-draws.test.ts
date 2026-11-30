@@ -54,7 +54,7 @@ const asCoordinator = () =>
 
 beforeEach(() => {
   asAdmin();
-  vi.stubEnv("ACCOUNTING_ALLOWED_EMAILS", "jr@x.com");
+  vi.stubEnv("ACCOUNTING_ALLOWED_EMAILS", "boss@x.com, jr@x.com");
   vi.mocked(db.getDrawRecord).mockResolvedValue(rec());
   vi.mocked(loadOwnerDrawData).mockResolvedValue(live);
 });
