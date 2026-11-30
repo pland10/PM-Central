@@ -32,7 +32,7 @@ export const BILLING_PARTIES: Record<BillingPartyKey, BillingParty> = {
     logoWidth: 175,
     from: {
       name: "Lighthouse Maintenance Services",
-      addr: "25 Melville Park Rd, Suite 229E\nMelville, NY 11747",
+      addr: "555 Broadhollow Rd., Suite 327\nMelville, NY 11747",
       contact: "631-600-3616",
       extra: "",
     },
@@ -44,12 +44,12 @@ export const BILLING_PARTIES: Record<BillingPartyKey, BillingParty> = {
     receiptPrefix: "PMI-R-",
     short: "PMI Lighthouse",
     notes:
-      "Make checks payable to PMI Lighthouse.\n\nOther payment options are Zelle or check. Please note the new Zelle account.\n\nZelle can be sent to:\n516-241-8075\n\nChecks can be sent to:\nPMI Lighthouse\n25 Melville Park Rd, Suite 229E\nMelville, NY 11747",
+      "Make checks payable to PMI Lighthouse.\n\nOther payment options are Zelle or check. Please note the new Zelle account.\n\nZelle can be sent to:\n516-241-8075\n\nChecks can be sent to:\nPMI Lighthouse\n555 Broadhollow Rd., Suite 327\nMelville, NY 11747",
     logoSrc: "/invoicing/logo-pmi.jpg",
     logoWidth: 215,
     from: {
       name: "PMI Lighthouse",
-      addr: "25 Melville Park Rd, Suite 229E\nMelville, NY 11747",
+      addr: "555 Broadhollow Rd., Suite 327\nMelville, NY 11747",
       contact: "631-600-3616",
       extra: "",
     },
@@ -64,7 +64,7 @@ export function partyOf(key: string | null | undefined): BillingParty {
 
 export const DEFAULT_BILL_TO = {
   name: "PMI Lighthouse",
-  addr: "25 Melville Park Rd, Suite 229E\nMelville, NY 11747",
+  addr: "555 Broadhollow Rd., Suite 327\nMelville, NY 11747",
   contact: "631-600-3616",
   extra: "Attn: Jasper",
 };
