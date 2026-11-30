@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.unmock("@/lib/access/access-db"); // the real storage code (tests/setup.ts mocks it globally)
+
 vi.mock("@/lib/prisma", () => ({
   prisma: { $queryRaw: vi.fn(), $executeRaw: vi.fn().mockResolvedValue(1), $executeRawUnsafe: vi.fn().mockResolvedValue(0) },
 }));

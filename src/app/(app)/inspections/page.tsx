@@ -12,7 +12,8 @@ export default async function InspectionsPage() {
   await requireAccess("inspections");
   requireFeature("inspections");
 
-  const rows = await listInspectionRows();
+  // The list never shows move-in details (tenant names live in meta) — keep them out of the page.
+  const rows = (await listInspectionRows()).map((r) => ({ ...r, meta: null }));
   const stats = summarizeInspections(rows);
 
   return (

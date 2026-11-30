@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { DataTable, type Column, type Facet } from "@/components/DataTable";
+import { useVisibleColumns } from "@/components/DataViewContext";
 import { formatCurrency } from "@/lib/format";
 
 export type PropertyRow = {
@@ -42,7 +43,7 @@ export function PropertiesTable({ rows }: { rows: PropertyRow[] }) {
     .sort()
     .map((s) => ({ value: s, label: s }));
 
-  const columns: Column<PropertyRow>[] = [
+  const allColumns: Column<PropertyRow>[] = [
     {
       key: "title",
       header: "Property",
@@ -137,6 +138,8 @@ export function PropertiesTable({ rows }: { rows: PropertyRow[] }) {
       render: (r) => sourceBadge(r.source),
     },
   ];
+  // Admin → Access: hide columns whose data was withheld on the server.
+  const columns = useVisibleColumns(allColumns, { owner: "ownerNames", rentRoll: "leaseTerms" });
 
   const facets: Facet<PropertyRow>[] = [
     {

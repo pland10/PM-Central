@@ -8,7 +8,7 @@ import { inspectionsForRvId } from "@/lib/inspections/db";
 import { type InspectionRow, statusTone, formatInspectionDate } from "@/lib/inspections/types";
 import { loadInvoicesForProperty } from "@/lib/invoicing-query";
 import { type InvoiceRow, invoiceTotals, formatMoney, formatDate } from "@/lib/invoices";
-import { requireAccess } from "@/lib/access/access";
+import { getAccess, getDataView, requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +67,8 @@ export default async function PropertyDetail({
   params: Promise<{ id: string }>;
 }) {
   await requireAccess("properties");
+  // Admin → Access: each kind of data below shows only if the person may see it.
+  const [access, view] = await Promise.all([getAccess(), getDataView()]);
   const { id } = await params;
   const property = await prisma.property.findUnique({
     where: { id },
@@ -86,8 +88,8 @@ export default async function PropertyDetail({
     (a, b) => (a.status !== "completed" ? 0 : 1) - (b.status !== "completed" ? 0 : 1)
   );
   const [inspections, invoices] = await Promise.all([
-    inspectionsForProperty(property.externalId),
-    invoicesForProperty(property.externalId),
+    access.can("inspections") ? inspectionsForProperty(property.externalId) : Promise.resolve([]),
+    access.can("invoicing") ? invoicesForProperty(property.externalId) : Promise.resolve([]),
   ]);
 
   return (
@@ -132,19 +134,23 @@ export default async function PropertyDetail({
                       </span>
                     </div>
                     {active ? (
+                      view.leaseTerms ? (
                       <div className="text-right">
                         <div className="text-emerald-600">{formatCurrency(active.rent)}/mo</div>
                         <div className="text-xs text-slate-400">
                           {fmtMonth(active.startDate)} – {fmtMonth(active.endDate)}
                         </div>
                       </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">Occupied</span>
+                      )
                     ) : (
                       <span className="text-xs text-slate-400">Vacant</span>
                     )}
                   </div>
                   {active && (
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                      {active.tenants.map((t) => (
+                      {view.tenantNames && active.tenants.map((t) => (
                         <Link
                           key={t.id}
                           href={`/tenants/${t.contact.id}`}
@@ -153,8 +159,8 @@ export default async function PropertyDetail({
                           {contactName(t.contact)}
                         </Link>
                       ))}
-                      {active.tenants.length === 0 && <span className="text-slate-400">Occupied</span>}
-                      {active.balanceDue > 0 && (
+                      {(active.tenants.length === 0 || !view.tenantNames) && <span className="text-slate-400">Occupied</span>}
+                      {view.tenantMoney && active.balanceDue > 0 && (
                         <span className="font-medium text-red-600">
                           {formatCurrency(active.balanceDue)} due
                         </span>
@@ -177,6 +183,8 @@ export default async function PropertyDetail({
           <dl className="space-y-2 text-sm">
             <Row label="Type" value={property.propertyType.replace("-", " ")} />
             <Row label="Status" value={property.status} />
+            {view.ownerNames && (
+            <>
             <div className="flex justify-between">
               <dt className="text-slate-500">Portfolio</dt>
               <dd className="font-medium text-slate-800">
@@ -205,13 +213,15 @@ export default async function PropertyDetail({
                 )}
               </dd>
             </div>
+            </>
+            )}
             <Row label="Source" value={property.source} />
             <Row label="Open work orders" value={String(openWorkOrders)} />
           </dl>
         </section>
       </div>
 
-      {property.workOrders.length > 0 && (
+      {access.can("maintenance") && property.workOrders.length > 0 && (
         <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
             Work Orders ({openWorkOrders} open / {property.workOrders.length} total)
@@ -253,7 +263,7 @@ export default async function PropertyDetail({
         </section>
       )}
 
-      {isFeatureEnabled("inspections") && (
+      {isFeatureEnabled("inspections") && access.can("inspections") && (
         <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
@@ -301,7 +311,7 @@ export default async function PropertyDetail({
         </section>
       )}
 
-      {isFeatureEnabled("invoicing") && (
+      {isFeatureEnabled("invoicing") && access.can("invoicing") && (
         <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">

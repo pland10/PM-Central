@@ -3,6 +3,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DataTable, type Column, type Facet } from "@/components/DataTable";
+import { DataViewProvider } from "@/components/DataViewContext";
+import { ALL_DATA } from "@/lib/access/data-view";
 
 type Row = { id: string; address: string; city: string; rent: number; status: string; start: string | null };
 
@@ -267,5 +269,14 @@ describe("DataTable", () => {
     await user.click(screen.getByTitle("Filter"));
     await user.click(document.body);
     expect(screen.queryByPlaceholderText("Contains…")).not.toBeInTheDocument();
+  });
+
+  it("offers the Excel export only to people allowed to export", () => {
+    const table = <DataTable<Row> rows={rows} columns={columns} rowKey={(r) => r.id} exportName="Leases" />;
+    const { unmount } = render(table);
+    expect(screen.getByTitle("Export the current view to Excel")).toBeInTheDocument();
+    unmount();
+    render(<DataViewProvider value={{ ...ALL_DATA, export: false }}>{table}</DataViewProvider>);
+    expect(screen.queryByTitle("Export the current view to Excel")).not.toBeInTheDocument();
   });
 });

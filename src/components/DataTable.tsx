@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { downloadXlsx, todayStamp, type ExportCell } from "@/lib/export-excel";
+import { useDataView } from "@/components/DataViewContext";
 
 // Per-column filter config. Opt-in: a column only gets a filter control if it
 // declares one. The control lives in a popover behind a funnel icon in the
@@ -314,6 +315,7 @@ export function DataTable<T>({
   // Export the current (filtered + sorted) view to .xlsx. Each column's cell
   // value falls back filter.value → sortValue when exportValue isn't given.
   const [exporting, setExporting] = useState(false);
+  const canExport = useDataView().export; // Admin → Access: "Excel exports"
   async function handleExport() {
     if (!exportName) return;
     const cols = columns.filter((c) => c.exportable !== false);
@@ -406,7 +408,7 @@ export function DataTable<T>({
         <span className="ml-auto text-xs text-slate-500">
           {filtered.length} of {rows.length}
         </span>
-        {exportName && (
+        {exportName && canExport && (
           <button
             onClick={handleExport}
             disabled={exporting || filtered.length === 0}

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { DataTable, type Column } from "@/components/DataTable";
+import { useVisibleColumns } from "@/components/DataViewContext";
 
 export type TenantRow = {
   id: string;
@@ -26,7 +27,7 @@ export function TenantsTable({ rows }: { rows: TenantRow[] }) {
     .sort()
     .map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1) }));
 
-  const columns: Column<TenantRow>[] = [
+  const allColumns: Column<TenantRow>[] = [
     {
       key: "name",
       header: "Tenant",
@@ -92,6 +93,8 @@ export function TenantsTable({ rows }: { rows: TenantRow[] }) {
       ),
     },
   ];
+  // Admin → Access: drop columns whose data was withheld on the server.
+  const columns = useVisibleColumns(allColumns, { contact: "tenantContact", term: "leaseTerms" });
 
   return (
     <DataTable

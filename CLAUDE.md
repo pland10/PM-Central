@@ -21,6 +21,14 @@ data from many sources and could be sold as a product.
   (production) uses per-user Supabase login (`/login`, roles from app_metadata);
   `AUTH_MODE=basic` (default/dev) uses a shared `BASIC_AUTH_USER` /
   `BASIC_AUTH_PASSWORD`.
+- **Access (entitlements):** Admin → Access holds roles; `src/lib/access/`.
+  Every page calls `requireAccess(area)` and every API handler
+  `apiGuard([area, level])` — `tests/lib/access/coverage.test.ts` fails if one
+  doesn't. Sensitive data (tenant/owner names & contact, tenant money, lease
+  terms, prospects, exports) is a `data.*` area: blank it on the server with
+  `getDataView()` / `redactRows()` before it reaches a client component, and
+  hide the column with `useVisibleColumns()`. New pages/data go in
+  `src/lib/access/catalog.ts`.
 
 ## Branching & deploys
 Flow is **feature branch → `dev` → `main`**. `main` is production

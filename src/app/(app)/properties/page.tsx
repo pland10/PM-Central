@@ -3,7 +3,7 @@ import { formatAddress, formatCurrency } from "@/lib/format";
 import { BRAND } from "@/config/brand";
 import { SQUATTER_WATCH } from "@/lib/programs";
 import { PropertiesTable, type PropertyRow } from "./PropertiesTable";
-import { requireAccess } from "@/lib/access/access";
+import { getDataView, requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +19,7 @@ function ownerName(portfolio: {
 
 export default async function PropertiesPage() {
   await requireAccess("properties");
+  const view = await getDataView();
   // Includes Squatter Watch (home-watch) properties, marked with a Program field
   // and filtered via the Program facet. The headline stats below use only
   // under-management properties so the always-vacant home-watch ones don't skew
@@ -44,11 +45,11 @@ export default async function PropertiesPage() {
       id: p.id,
       title: p.name || p.street1,
       address: formatAddress(p),
-      owner: ownerName(p.portfolio),
+      owner: view.ownerNames ? ownerName(p.portfolio) : "—",
       unitCount,
       occupied,
       occupancy,
-      rentRoll,
+      rentRoll: view.leaseTerms ? rentRoll : 0,
       type: p.propertyType,
       source: p.source,
       program: p.tags.includes(SQUATTER_WATCH) ? ("squatterwatch" as const) : ("managed" as const),
@@ -87,7 +88,7 @@ export default async function PropertiesPage() {
         <Stat label="Properties" value={String(managed.length)} />
         <Stat label="Units" value={String(totalUnits)} />
         <Stat label="Occupancy" value={`${portfolioOccupancy}%`} />
-        <Stat label="Rent roll / mo" value={formatCurrency(totalRentRoll)} />
+        {view.leaseTerms && <Stat label="Rent roll / mo" value={formatCurrency(totalRentRoll)} />}
       </div>
 
       <PropertiesTable rows={rows} />
