@@ -163,8 +163,12 @@ export function DataTable<T>({
   const [open, setOpen] = useState<OpenFilter | null>(null);
   const [optSearch, setOptSearch] = useState("");
   const popRef = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<HTMLElement | null>(null); // the funnel button it opened from
 
-  // Close the popover on outside click, Escape, or scroll (it's fixed-position).
+  // Close the popover on outside click or Escape. It's fixed-position, so on
+  // scroll it follows its column header instead of closing — typing a filter
+  // shrinks the table, which shifts the scroll position, and closing then made
+  // the box shut after every letter. It closes only once the header is off screen.
   useEffect(() => {
     if (!open) return;
     function onDown(e: MouseEvent) {
@@ -174,7 +178,13 @@ export function DataTable<T>({
       if (e.key === "Escape") setOpen(null);
     }
     function onScroll() {
-      setOpen(null);
+      const el = anchorRef.current;
+      if (!el || !el.isConnected) return setOpen(null);
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom < 0 || rect.top > window.innerHeight) return setOpen(null);
+      const x = Math.max(8, Math.min(rect.left, window.innerWidth - 248));
+      const y = rect.bottom + 4;
+      setOpen((o) => (o && (o.x !== x || o.y !== y) ? { ...o, x, y } : o));
     }
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -294,6 +304,7 @@ export function DataTable<T>({
   }
 
   function openPopover(key: string, el: HTMLElement) {
+    anchorRef.current = el;
     const rect = el.getBoundingClientRect();
     const x = Math.min(rect.left, window.innerWidth - 248);
     setOptSearch("");
