@@ -301,6 +301,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/admin/meeting-topics", label: "Meeting topics" },
     { href: "/admin/property-order", label: "Property order" },
     { href: "/admin/reminder-template", label: "Rent reminder email" },
+    { href: "/admin/access", label: "Access" },
   ];
 
   // Same visible nav the desktop sidebar renders, flattened for the mobile drawer.
@@ -591,6 +592,30 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   <path d="m22 7-10 5L2 7" />
                 </svg>
                 <span className="nav-label">Rent reminder email</span>
+              </Link>
+              <Link
+                href="/admin/access"
+                title="Access"
+                aria-label="Access"
+                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="shrink-0"
+                  style={{ color: BRAND.colors.primary }}
+                  aria-hidden="true"
+                >
+                  <rect x="4" y="11" width="16" height="10" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+                <span className="nav-label">Access</span>
               </Link>
             </NavSection>
           )}
