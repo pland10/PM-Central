@@ -17,7 +17,7 @@ import { fetchSecurityDeposits, isRentvineConfigured } from "@/lib/security-depo
 import type { ExportSheet } from "@/lib/export-excel";
 import { expirationBuckets } from "@/lib/lease-expirations";
 import { getSyncStatusMap } from "@/lib/sync-status";
-import { requireAccess } from "@/lib/access/access";
+import { getAccess, getDataView, requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 // The dashboard makes a live Rentvine report call (deposits); give it headroom
@@ -35,7 +35,12 @@ function contactName(c: {
 
 export default async function DashboardPage() {
   await requireAccess("dashboard");
-  const [properties, woSummary, woAlerts, payments, me, todayShow, depositsLive, reminded, watchCount, syncStatus] = await Promise.all([
+  // Admin → Access: each panel, tile and export sheet below shows only the data
+  // this person may see; data they can't see isn't loaded at all.
+  const [access, view] = await Promise.all([getAccess(), getDataView()]);
+  const canWo = access.can("maintenance");
+  const canShowings = access.can("showings");
+  const [properties, woSummaryAll, woAlertsAll, paymentsAll, me, todayShowAll, depositsLive, reminded, watchCount, syncStatus] = await Promise.all([
     prisma.property.findMany({
       // Exclude Squatter Watch (home-watch, vacant by design) and inactive
       // properties (e.g. terminated agreements) so they don't distort occupancy.
@@ -55,7 +60,7 @@ export default async function DashboardPage() {
     // Live security-deposit totals from Rentvine (the accurate held-in-trust
     // figure). Null if Rentvine isn't configured; falls back to the configured
     // per-lease deposits below if the report call fails.
-    isRentvineConfigured() ? fetchSecurityDeposits() : Promise.resolve(null),
+    isRentvineConfigured() && view.tenantMoney ? fetchSecurityDeposits() : Promise.resolve(null),
     // Squatter Watch (home-watch) properties are excluded from the metrics
     // above, but still counted so the Properties tile can show the full total.
     lastRemindedByLease(), // {} until any reminder is sent
@@ -65,6 +70,14 @@ export default async function DashboardPage() {
     getSyncStatusMap(), // sync heartbeats — for "Balances as of …" on Delinquencies
   ]);
   const balancesLabel = balancesAsOf(syncStatus.balances?.last_run_at);
+  const woSummary = canWo ? woSummaryAll : null;
+  const woAlerts = canWo ? woAlertsAll : null;
+  const payments = view.tenantMoney ? paymentsAll : null;
+  const todayShow =
+    canShowings && todayShowAll
+      ? { ...todayShowAll, rows: view.prospects ? todayShowAll.rows : todayShowAll.rows.map((r) => ({ ...r, leadName: null })) }
+      : null;
+  const hideName = <T extends { tenant: string }>(r: T): T => (view.tenantNames ? r : { ...r, tenant: "—" });
 
   const now = Date.now();
   let totalUnits = 0;
@@ -141,12 +154,16 @@ export default async function DashboardPage() {
   const EXPIRY_HORIZON_MS = 120 * 86_400_000;
   const expirationsSorted = [...expirations]
     .filter((e) => e.endMs - now <= EXPIRY_HORIZON_MS)
-    .sort((a, b) => a.endMs - b.endMs);
+    .sort((a, b) => a.endMs - b.endMs)
+    .map(hideName);
   // Counts over every dated active lease (not just the listed near-term ones).
   const expiryCounts = expirationBuckets(expirations.map((e) => e.endMs), now);
   const topOwners = [...ownerAgg.values()].sort((a, b) => b.rentRoll - a.rentRoll).slice(0, 6);
+  const showOwners = view.ownerNames && view.leaseTerms;
+  const showDelinquencies = view.tenantMoney;
+  const showExpirations = view.leaseTerms;
   const vacantSorted = [...vacancies].sort((a, b) => a.address.localeCompare(b.address));
-  const topDelinquencies = [...delinquencies].sort((a, b) => b.amount - a.amount);
+  const topDelinquencies = [...delinquencies].sort((a, b) => b.amount - a.amount).map(hideName);
   const delinquentCount = delinquencies.length;
   const largestDelinquency = topDelinquencies[0]?.amount ?? 0;
   const delinquencyRate = activeLeases > 0 ? Math.round((delinquentCount / activeLeases) * 100) : 0;
@@ -162,12 +179,16 @@ export default async function DashboardPage() {
         ["— Squatter Watch", watchCount],
         ["Units", totalUnits],
         ["Occupancy %", occupancy],
-        ["Rent roll / mo", rentRoll],
-        ["Outstanding", totalBalanceDue],
-        ["Deposits held", depositsHeld],
+        ...(view.leaseTerms ? ([["Rent roll / mo", rentRoll]] as [string, number][]) : []),
+        ...(view.tenantMoney
+          ? ([
+              ["Outstanding", totalBalanceDue],
+              ["Deposits held", depositsHeld],
+            ] as [string, number][])
+          : []),
         ["Active leases", activeLeases],
-        ["Open work orders", woSummary?.openTotal ?? 0],
-        ["Delinquent leases", delinquentCount],
+        ...(canWo ? ([["Open work orders", woSummary?.openTotal ?? 0]] as [string, number][]) : []),
+        ...(showDelinquencies ? ([["Delinquent leases", delinquentCount]] as [string, number][]) : []),
         ["Leases expired (still active)", expiryCounts.expired],
         ["Leases ending 0–30 days", expiryCounts.d0to30],
         ["Leases ending 31–60 days", expiryCounts.d31to60],
@@ -181,11 +202,15 @@ export default async function DashboardPage() {
           : []),
       ],
     },
-    {
-      name: "Delinquencies",
-      headers: ["Tenant", "Property", "Amount"],
-      rows: topDelinquencies.map((d) => [d.tenant, d.address, d.amount]),
-    },
+    ...(showDelinquencies
+      ? [
+          {
+            name: "Delinquencies",
+            headers: ["Tenant", "Property", "Amount"],
+            rows: topDelinquencies.map((d) => [d.tenant, d.address, d.amount]),
+          },
+        ]
+      : []),
     {
       name: "Expirations",
       headers: ["Tenant", "Property", "Lease end", "Rent / mo"],
@@ -201,12 +226,16 @@ export default async function DashboardPage() {
       headers: ["Property", "Unit"],
       rows: vacantSorted.map((v) => [v.address, v.unit]),
     },
-    {
-      name: "Top owners",
-      headers: ["Owner", "Properties", "Rent roll / mo"],
-      rows: topOwners.map((o) => [o.name, o.properties, o.rentRoll]),
-    },
-  ];
+    ...(showOwners
+      ? [
+          {
+            name: "Top owners",
+            headers: ["Owner", "Properties", "Rent roll / mo"],
+            rows: topOwners.map((o) => [o.name, o.properties, o.rentRoll]),
+          },
+        ]
+      : []),
+  ].filter((sh) => sh.name !== "Expirations" || showExpirations);
   if (woSummary) {
     exportSheets.push({
       name: "Work orders by stage",
@@ -249,7 +278,7 @@ export default async function DashboardPage() {
         </div>
         <div className="flex items-center gap-2">
           <RearrangeButton />
-          <DashboardExport sheets={exportSheets} />
+          {view.export && <DashboardExport sheets={exportSheets} />}
         </div>
       </div>
 
@@ -258,13 +287,21 @@ export default async function DashboardPage() {
         <Stat label="Properties" value={String(totalProperties)} href="/properties" />
         <Stat label="Units" value={String(totalUnits)} href="/properties" />
         <Stat label="Occupancy" value={`${occupancy}%`} accent={occupancy < 90} />
-        <Stat label="Rent roll / mo" value={formatCurrency(rentRoll)} href="/leases" />
-        <Stat label="Outstanding" value={formatCurrency(totalBalanceDue)} href="/leases" accent={totalBalanceDue > 0} />
-        <Stat label="Deposits held" value={formatCurrency(depositsHeld)} href="/security-deposits" />
+        {view.leaseTerms && <Stat label="Rent roll / mo" value={formatCurrency(rentRoll)} href="/leases" />}
+        {view.tenantMoney && (
+          <>
+            <Stat label="Outstanding" value={formatCurrency(totalBalanceDue)} href="/leases" accent={totalBalanceDue > 0} />
+            <Stat label="Deposits held" value={formatCurrency(depositsHeld)} href="/security-deposits" />
+          </>
+        )}
         <Stat label="Active leases" value={String(activeLeases)} href="/leases" />
-        <Stat label="Open work orders" value={String(woSummary?.openTotal ?? 0)} href="/maintenance" accent={(woSummary?.openTotal ?? 0) > 0} />
-        <Stat label="New WOs · 72h" value={String(newWoCount)} href="/maintenance" accent={newWoCount > 0} />
-        <Stat label="High priority WOs" value={String(highWoCount)} href="/maintenance" accent={highWoCount > 0} />
+        {canWo && (
+          <>
+            <Stat label="Open work orders" value={String(woSummary?.openTotal ?? 0)} href="/maintenance" accent={(woSummary?.openTotal ?? 0) > 0} />
+            <Stat label="New WOs · 72h" value={String(newWoCount)} href="/maintenance" accent={newWoCount > 0} />
+            <Stat label="High priority WOs" value={String(highWoCount)} href="/maintenance" accent={highWoCount > 0} />
+          </>
+        )}
         {todayShow && (
           <Stat label="Showings today" value={String(todayShow.count)} href="/showings" accent={todayShow.count > 0} />
         )}
@@ -312,7 +349,7 @@ export default async function DashboardPage() {
           href="/leases"
           linkLabel="All leases"
           action={
-            topDelinquencies.length > 0 ? (
+            topDelinquencies.length > 0 && view.tenantNames && access.can("actions.rentReminders", "edit") ? (
               <SendReminders
                 delinquencies={topDelinquencies.map((d) => ({
                   key: d.key,
@@ -466,7 +503,13 @@ export default async function DashboardPage() {
           ))}
         </Panel>
           ) },
-        ]}
+        ].filter(
+          (it) =>
+            (it.id !== "delinquencies" || showDelinquencies) &&
+            (it.id !== "expirations" || showExpirations) &&
+            (it.id !== "topowners" || showOwners) &&
+            (it.id !== "workorders" || canWo)
+        )}
       />
     </div>
     </DashboardEditProvider>
