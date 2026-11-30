@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatAddress, formatCurrency } from "@/lib/format";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function TenantDetail({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireAccess("tenants");
   const { id } = await params;
   const contact = await prisma.contact.findUnique({
     where: { id },

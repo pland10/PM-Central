@@ -9,6 +9,7 @@ import { addNote, deleteNote, listNotes, markEmailed, noteAuthor, updateNote } f
 import { pendingNumber, resolveWorkOrderId } from "@/lib/created-work-orders";
 import { getTech } from "@/lib/work-order-tech-db";
 import { notifyWorkOrderNote } from "@/lib/notify-wo-updated";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Work-order notes (Work Orders list → Notes). Any signed-in user.
 //   GET    ?wo=<id>                     → notes (newest first) + who can be emailed
@@ -21,8 +22,8 @@ export const dynamic = "force-dynamic";
 
 // A note can be edited or deleted by whoever wrote it, or by an admin.
 type SessionUser = { email?: string | null; role?: string | null };
-const canModify = (user: SessionUser, authorEmail: string) =>
-  user.role === "admin" ||
+const canModify = async (user: SessionUser, authorEmail: string) =>
+  (await getAccess()).can("actions.delete", "edit") ||
   (!!user.email && !!authorEmail && user.email.toLowerCase() === authorEmail.toLowerCase());
 
 type WoRow = {
@@ -67,6 +68,8 @@ async function resolveWorkOrder(id: string): Promise<{ id: string; wo: WoRow } |
 }
 
 export async function GET(req: NextRequest) {
+  const noAccess = await apiGuard(["maintenance", "view"]);
+  if (noAccess) return noAccess;
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const woId = req.nextUrl.searchParams.get("wo") ?? "";
@@ -80,7 +83,7 @@ export async function GET(req: NextRequest) {
       staff,
       assigneeEmail: matchStaffEmail(wo?.assignee_name ?? "", staff),
       me: user.email ?? "",
-      canModerate: user.role === "admin",
+      canModerate: (await getAccess()).can("actions.delete", "edit"),
     });
   } catch (e) {
     console.error("[wo-notes] list failed:", e);
@@ -89,6 +92,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const noAccess = await apiGuard(["maintenance", "edit"]);
+  if (noAccess) return noAccess;
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -101,7 +106,7 @@ export async function PATCH(req: NextRequest) {
   try {
     const author = await noteAuthor(id);
     if (author === null) return NextResponse.json({ error: "Note not found." }, { status: 404 });
-    if (!canModify(user, author)) {
+    if (!(await canModify(user, author))) {
       return NextResponse.json({ error: "You can only edit your own notes." }, { status: 403 });
     }
     const note = await updateNote(id, body);
@@ -114,6 +119,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const noAccess = await apiGuard(["maintenance", "edit"]);
+  if (noAccess) return noAccess;
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -123,7 +130,7 @@ export async function DELETE(req: NextRequest) {
   try {
     const author = await noteAuthor(id);
     if (author === null) return NextResponse.json({ ok: true }); // already gone — idempotent
-    if (!canModify(user, author)) {
+    if (!(await canModify(user, author))) {
       return NextResponse.json({ error: "You can only delete your own notes." }, { status: 403 });
     }
     await deleteNote(id);
@@ -135,6 +142,8 @@ export async function DELETE(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["maintenance", "edit"]);
+  if (noAccess) return noAccess;
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

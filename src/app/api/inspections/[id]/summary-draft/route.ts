@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isFeatureEnabled } from "@/config/features";
 import { saveSummaryDraft } from "@/lib/inspections/db";
+import { apiGuard } from "@/lib/access/access";
 
 // Save the owner message + selected photos for an inspection's summary WITHOUT
 // sending the email. Lets the team draft the message now and send later.
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const noAccess = await apiGuard(["inspections", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("inspections")) {
     return NextResponse.json({ error: "Inspections is disabled." }, { status: 404 });
   }

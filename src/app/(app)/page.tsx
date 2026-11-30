@@ -17,6 +17,7 @@ import { fetchSecurityDeposits, isRentvineConfigured } from "@/lib/security-depo
 import type { ExportSheet } from "@/lib/export-excel";
 import { expirationBuckets } from "@/lib/lease-expirations";
 import { getSyncStatusMap } from "@/lib/sync-status";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 // The dashboard makes a live Rentvine report call (deposits); give it headroom
@@ -33,6 +34,7 @@ function contactName(c: {
 }
 
 export default async function DashboardPage() {
+  await requireAccess("dashboard");
   const [properties, woSummary, woAlerts, payments, me, todayShow, depositsLive, reminded, watchCount, syncStatus] = await Promise.all([
     prisma.property.findMany({
       // Exclude Squatter Watch (home-watch, vacant by design) and inactive

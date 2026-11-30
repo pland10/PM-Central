@@ -1,10 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import { formatCurrency } from "@/lib/format";
 import { PortfoliosTable, type PortfolioRow } from "./PortfoliosTable";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function PortfoliosPage() {
+  await requireAccess("portfolios");
   const portfolios = await prisma.portfolio.findMany({
     include: {
       properties: { include: { units: { include: { leases: true } } } },

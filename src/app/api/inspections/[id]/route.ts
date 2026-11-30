@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isFeatureEnabled } from "@/config/features";
 import { setInspectionTypeMeta } from "@/lib/inspections/db";
 import type { MoveInMeta } from "@/lib/inspections/types";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Update or soft-delete an inspection. Update: owner or can_edit_all. Delete:
 // owner or can_delete (soft delete via deleted_at). Writes to the single DB.
@@ -25,6 +26,8 @@ function s(v: unknown): string | null {
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const noAccess = await apiGuard(["inspections", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("inspections")) {
     return NextResponse.json({ error: "Inspections is disabled." }, { status: 404 });
   }
@@ -37,7 +40,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 
   // Ownership: must own it or have can_edit_all.
-  if (!user.canEditAll) {
+  if (!(await getAccess()).can("admin", "edit")) {
     const owner = await prisma.inspectVisit.findUnique({
       where: { id: inspectionId },
       select: { created_by_user_id: true },
@@ -121,6 +124,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const noAccess = await apiGuard(["inspections", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("inspections")) {
     return NextResponse.json({ error: "Inspections is disabled." }, { status: 404 });
   }
@@ -132,7 +137,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({ error: "Bad id" }, { status: 400 });
   }
 
-  if (!user.canDelete) {
+  if (!(await getAccess()).can("actions.delete", "edit")) {
     const owner = await prisma.inspectVisit.findUnique({
       where: { id: inspectionId },
       select: { created_by_user_id: true },

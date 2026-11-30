@@ -4,10 +4,12 @@ import { requireFeature } from "@/config/features";
 import { loadReceipt, loadWatched } from "@/lib/receipts-db";
 import { InvoicingTabs } from "../../InvoicingTabs";
 import { ReceiptEditor } from "./ReceiptEditor";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function ReceiptPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAccess("invoicing");
   requireFeature("invoicing");
   const { id } = await params;
   const [receipt, watched] = await Promise.all([loadReceipt(id), loadWatched()]);

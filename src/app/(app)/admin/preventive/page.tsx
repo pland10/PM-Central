@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { listPreventivePatternsSafe } from "@/lib/preventive-patterns-db";
 import { PreventivePatternsManager } from "./PreventivePatternsManager";
+import { requireAccess, getAccess } from "@/lib/access/access";
 
 // Admin → Preventive maintenance: keyword rules that mark a work order as
 // preventive (routine) so it's kept off the Maintenance "Needs attention" list.
 export const dynamic = "force-dynamic";
 
 export default async function PreventiveMaintenancePage() {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "admin") notFound();
+  await requireAccess("admin");
+  if (!(await getAccess()).can("admin", "edit")) notFound();
   const patterns = await listPreventivePatternsSafe();
 
   return (

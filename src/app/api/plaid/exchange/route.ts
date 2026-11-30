@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isFeatureEnabled } from "@/config/features";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { canAccessAccounting } from "@/lib/accounting-access";
+
 import { isPlaidConfigured, plaidPost } from "@/lib/plaid";
 import { ensurePlaidTables, syncOneItem } from "@/lib/plaid-sync";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Exchanges the public_token from a completed Plaid Link flow for a long-lived
 // access_token, stores the linked item in plaid_items, and kicks off an initial
@@ -15,10 +15,12 @@ import { ensurePlaidTables, syncOneItem } from "@/lib/plaid-sync";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["accounting", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("accounting")) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
-  if (!canAccessAccounting(await getCurrentUser())) {
+  if (!(await getAccess()).can("accounting")) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
   if (!isPlaidConfigured()) {

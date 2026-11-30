@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isFeatureEnabled } from "@/config/features";
 import { parseCustomerInput } from "@/lib/invoice-customers";
+import { apiGuard } from "@/lib/access/access";
 
 // Edit or delete a recurring-billing customer. Deleting keeps their invoices
 // (Invoice.customerId just stops matching a customer).
@@ -17,6 +18,8 @@ async function gate(): Promise<NextResponse | null> {
 }
 
 export async function PATCH(req: NextRequest, { params }: Ctx) {
+  const noAccess = await apiGuard(["invoicing", "edit"]);
+  if (noAccess) return noAccess;
   const denied = await gate();
   if (denied) return denied;
   const { id } = await params;
@@ -31,6 +34,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 }
 
 export async function DELETE(_req: NextRequest, { params }: Ctx) {
+  const noAccess = await apiGuard(["invoicing", "edit"]);
+  if (noAccess) return noAccess;
   const denied = await gate();
   if (denied) return denied;
   const { id } = await params;

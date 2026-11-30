@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isCategoryListOpen, listCategoryUsage } from "@/lib/transaction-categories-db";
 import type { CategoryUsage } from "@/lib/transaction-categories";
 import { TransactionCategoriesManager } from "./TransactionCategoriesManager";
+import { requireAccess, getAccess } from "@/lib/access/access";
 
 // Admin → Transaction categories: the shared list behind "Category (yours)" on
 // Accounting → Bank Transactions — usage counts, look-alike flags, merge/delete,
@@ -11,8 +11,8 @@ import { TransactionCategoriesManager } from "./TransactionCategoriesManager";
 export const dynamic = "force-dynamic";
 
 export default async function TransactionCategoriesPage() {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "admin") notFound();
+  await requireAccess("admin");
+  if (!(await getAccess()).can("admin", "edit")) notFound();
 
   let categories: CategoryUsage[] = [];
   let open = true;

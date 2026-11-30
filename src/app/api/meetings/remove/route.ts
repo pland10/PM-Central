@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isPropertyActive, setPropertyRemoved } from "@/lib/meetings-db";
+import { apiGuard } from "@/lib/access/access";
 
 // Hide a house from the meeting sheet, or put it back: { propertyId, removed }.
 // Only touches the meeting list — never the underlying property. Any signed-in
@@ -8,6 +9,8 @@ import { isPropertyActive, setPropertyRemoved } from "@/lib/meetings-db";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["meetings", "edit"]);
+  if (noAccess) return noAccess;
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

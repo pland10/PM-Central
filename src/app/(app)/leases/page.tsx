@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { formatAddress, formatCurrency } from "@/lib/format";
 import { LeasesTable, type LeaseRow } from "./LeasesTable";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ function tenantLabel(
 }
 
 export default async function LeasesPage() {
+  await requireAccess("leases");
   const leases = await prisma.lease.findMany({
     include: {
       unit: { include: { property: true } },

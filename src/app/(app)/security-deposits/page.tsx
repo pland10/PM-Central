@@ -2,6 +2,7 @@ import { requireFeature } from "@/config/features";
 import { formatCurrency } from "@/lib/format";
 import { fetchSecurityDeposits, isRentvineConfigured } from "@/lib/security-deposits";
 import { SecurityDepositsTable } from "./SecurityDepositsTable";
+import { requireAccess } from "@/lib/access/access";
 
 // Live security-deposit breakdown from Rentvine, showing the honest trust
 // liability: PMI-held on active leases, PMI-held pending refund (moved out),
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export default async function SecurityDepositsPage() {
+  await requireAccess("securityDeposits");
   requireFeature("securityDeposits");
 
   if (!isRentvineConfigured()) {

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isFeatureEnabled } from "@/config/features";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { canAccessAccounting } from "@/lib/accounting-access";
+
 import { removeBatchItem } from "@/lib/payout-batches";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Pull one payment back out of its batch (undo a mistake). Returns the removed
 // item so the UI can tell the user to move that amount back from Operating →
@@ -11,10 +11,12 @@ import { removeBatchItem } from "@/lib/payout-batches";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["accounting", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("accounting")) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
-  if (!canAccessAccounting(await getCurrentUser())) {
+  if (!(await getAccess()).can("accounting")) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
 

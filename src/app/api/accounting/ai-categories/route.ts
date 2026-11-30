@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isFeatureEnabled } from "@/config/features";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { canAccessAccounting } from "@/lib/accounting-access";
 import { AI_CATEGORY_MODEL, AI_MAX_PER_REQUEST, aiClient, aiExamplesFrom, suggestWithAi } from "@/lib/ai-category";
 import { loadAiCategories, loadTxnsForAi, saveAiCategories } from "@/lib/ai-category-db";
 import { listCategoryNamesSafe } from "@/lib/transaction-categories-db";
 import { loadCategoryHistory } from "@/lib/category-suggest-db";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Bank Transactions: Claude's category guesses for rows the history-based guess
 // couldn't place. The table posts those rows' ids; transactions Claude already
@@ -17,9 +16,10 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["accounting", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("accounting")) return NextResponse.json({ error: "Not found." }, { status: 404 });
-  const user = await getCurrentUser();
-  if (!canAccessAccounting(user)) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  if (!(await getAccess()).can("accounting")) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
   const body = (await req.json().catch(() => ({}))) as { ids?: unknown };
   if (!Array.isArray(body.ids)) return NextResponse.json({ error: "Send the transaction ids." }, { status: 400 });

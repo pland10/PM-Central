@@ -8,6 +8,7 @@ import { inspectionsForRvId } from "@/lib/inspections/db";
 import { type InspectionRow, statusTone, formatInspectionDate } from "@/lib/inspections/types";
 import { loadInvoicesForProperty } from "@/lib/invoicing-query";
 import { type InvoiceRow, invoiceTotals, formatMoney, formatDate } from "@/lib/invoices";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +66,7 @@ export default async function PropertyDetail({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireAccess("properties");
   const { id } = await params;
   const property = await prisma.property.findUnique({
     where: { id },

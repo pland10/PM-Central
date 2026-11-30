@@ -120,3 +120,15 @@ describe("enforcement on — the person's role", () => {
     expect(a.can("properties")).toBe(false);
   });
 });
+
+describe("apiGuard", () => {
+  it("403s unless every listed area is allowed", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/auth/supabase-server", () => ({ getCurrentUser: async () => user() }));
+    const { apiGuard } = await import("@/lib/access/access");
+    expect(await apiGuard(["properties"])).toBeNull();
+    const res = await apiGuard(["properties"], ["admin.data"]);
+    expect(res?.status).toBe(403);
+    vi.doUnmock("@/lib/auth/supabase-server");
+  });
+});

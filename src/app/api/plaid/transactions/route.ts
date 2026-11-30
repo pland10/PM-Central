@@ -3,12 +3,12 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isFeatureEnabled } from "@/config/features";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { canAccessAccounting } from "@/lib/accounting-access";
 import { ensurePlaidAnnotationColumns } from "@/lib/plaid-sync";
 import { sanitizeAnnotationPatch } from "@/lib/transactions-view";
 import { ARCHIVABLE_SQL } from "@/lib/archive-rules";
 import { parseRowId } from "@/lib/transaction-splits";
 import { setLinesReimbursable } from "@/lib/transaction-splits-db";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Bulk edit from the Transactions tab's multi-select: set the reimbursable flag
 // on many transactions in one UPDATE. Same gating as the single-row PATCH
@@ -18,11 +18,13 @@ export const dynamic = "force-dynamic";
 const MAX_IDS = 5000;
 
 export async function PATCH(req: NextRequest) {
+  const noAccess = await apiGuard(["accounting", "edit"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("accounting")) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
   const user = await getCurrentUser();
-  if (!canAccessAccounting(user)) {
+  if (!(await getAccess()).can("accounting")) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
   }
 

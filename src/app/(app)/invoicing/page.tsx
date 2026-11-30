@@ -4,12 +4,14 @@ import { propertyLabelMap } from "@/lib/property-options";
 import { InvoicingTable } from "./InvoicingTable";
 import { NewInvoiceButton } from "./NewInvoiceButton";
 import { InvoicingTabs } from "./InvoicingTabs";
+import { requireAccess } from "@/lib/access/access";
 
 // Native Invoicing over PM-Central's single database (Prisma/Postgres). Create /
 // edit / status / print all happen here.
 export const dynamic = "force-dynamic";
 
 export default async function InvoicingPage() {
+  await requireAccess("invoicing");
   requireFeature("invoicing");
 
   const [rows, propertyLabels] = await Promise.all([loadInvoices(), propertyLabelMap()]);

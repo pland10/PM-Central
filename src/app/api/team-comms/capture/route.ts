@@ -11,6 +11,7 @@ import {
   chatsForPerson,
   setPrefs,
 } from "@/lib/team-comms-db";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Capture settings — which RingCentral chats each person opts in to capturing.
 // Admins can manage anyone; a non-admin manages only the person their login is
@@ -18,13 +19,15 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const noAccess = await apiGuard(["teamComms", "view"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("teamComms")) {
     return NextResponse.json({ error: "Team Comms is disabled." }, { status: 404 });
   }
   await ensureCaptureTables();
 
   const user = await getCurrentUser();
-  const isAdmin = !user || user.role === "admin"; // basic-auth operator = admin
+  const isAdmin = (await getAccess()).can("admin", "edit"); // basic-auth operator = admin
   const email = user?.email ?? null;
   const people = await listPeople();
 
@@ -61,13 +64,15 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["teamComms", "view"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("teamComms")) {
     return NextResponse.json({ error: "Team Comms is disabled." }, { status: 404 });
   }
   await ensureCaptureTables();
 
   const user = await getCurrentUser();
-  const isAdmin = !user || user.role === "admin";
+  const isAdmin = (await getAccess()).can("admin", "edit");
   const email = user?.email ?? null;
 
   const body = (await req.json().catch(() => ({}))) as {

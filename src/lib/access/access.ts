@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
+import { NextResponse } from "next/server";
 import { getCurrentUser, type AppUser } from "@/lib/auth/supabase-server";
 import { canAccessAccounting, canApproveOwnerDraws } from "@/lib/accounting-access";
 import { getEnforcement, getUserGrants } from "@/lib/access/access-db";
@@ -104,4 +105,16 @@ export async function requireAccess(key: string, need: Exclude<Level, "none"> = 
   const access = await getAccess();
   if (!access.can(key, need)) notFound();
   return access;
+}
+
+export type Need = [key: string, level?: Exclude<Level, "none">];
+
+// API routes: null when allowed, else a 403 to return. Pass every area the
+// route needs, e.g. apiGuard(["dashboard"], ["data.tenantMoney"]).
+export async function apiGuard(...needs: Need[]): Promise<NextResponse | null> {
+  const access = await getAccess();
+  for (const [key, level = "view"] of needs) {
+    if (!access.can(key, level)) return NextResponse.json({ error: "You don't have access to this." }, { status: 403 });
+  }
+  return null;
 }

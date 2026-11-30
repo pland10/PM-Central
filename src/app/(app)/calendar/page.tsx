@@ -6,6 +6,7 @@ import { monthsAround, todayInET } from "@/lib/calendar/today";
 import { listStaff } from "@/lib/staff";
 import { assignMissingColors } from "@/lib/calendar/colors-db";
 import { CloseCalendar } from "./CloseCalendar";
+import { requireAccess, getAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -15,11 +16,12 @@ const WINDOW_MONTHS = 12;
 // Close calendar: recurring month-end / financial deadlines (rules like ME-5),
 // each a task with an owner that's checked off every month. Admins edit events.
 export default async function CalendarPage() {
+  await requireAccess("calendar");
   requireFeature("calendar");
   const today = todayInET();
   const user = await getCurrentUser();
   try {
-    const isAdmin = user?.role === "admin";
+    const isAdmin = (await getAccess()).can("admin", "edit");
     const [events, statuses, staff, digestTo] = await Promise.all([
       listCalendarEvents(prisma),
       listTaskStatuses(prisma, monthsAround(today, WINDOW_MONTHS + 1, WINDOW_MONTHS + 1)),

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiGuard } from "@/lib/access/access";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
 import { bodyToHtml, reminderAddress, renderTemplate, senderFrom } from "@/lib/reminders";
@@ -13,6 +14,8 @@ export const maxDuration = 60;
 const DEFAULT_FROM = "PMI Lighthouse <inspections@pmilighthouse.app>";
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["actions.rentReminders", "edit"]);
+  if (noAccess) return noAccess;
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!isEmailConfigured()) return NextResponse.json({ error: "Email isn't configured." }, { status: 503 });

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isFeatureEnabled } from "@/config/features";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
-import { canAccessAccounting } from "@/lib/accounting-access";
 import { listAccountingStaff } from "@/lib/staff";
 import { sendEmail } from "@/lib/email";
 import { normalizeNoteBody, resolveRecipients } from "@/lib/work-order-notes";
@@ -15,6 +14,7 @@ import {
   transactionNoteAuthor,
   updateTransactionNote,
 } from "@/lib/transaction-notes-db";
+import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Notes on a bank/card transaction (Accounting → Bank Transactions → Notes),
 // like the work-order notes. Accounting users only.
@@ -27,20 +27,22 @@ import {
 export const dynamic = "force-dynamic";
 
 type SessionUser = { email?: string | null; role?: string | null; name?: string | null };
-const canModify = (user: SessionUser | null, authorEmail: string) =>
+const canModify = async (user: SessionUser | null, authorEmail: string) =>
   !user || // Basic-Auth operator (no Supabase user) is the admin
-  user.role === "admin" ||
+  (await getAccess()).can("actions.delete", "edit") ||
   (!!user.email && !!authorEmail && user.email.toLowerCase() === authorEmail.toLowerCase());
 
 // null = allowed; otherwise the response to send (404 hides the module).
 async function gate(): Promise<{ user: SessionUser | null; deny?: NextResponse }> {
   if (!isFeatureEnabled("accounting")) return { user: null, deny: NextResponse.json({ error: "Not found." }, { status: 404 }) };
   const user = await getCurrentUser();
-  if (!canAccessAccounting(user)) return { user, deny: NextResponse.json({ error: "Not found." }, { status: 404 }) };
+  if (!(await getAccess()).can("accounting")) return { user, deny: NextResponse.json({ error: "Not found." }, { status: 404 }) };
   return { user };
 }
 
 export async function GET(req: NextRequest) {
+  const noAccess = await apiGuard(["accounting", "view"]);
+  if (noAccess) return noAccess;
   const { user, deny } = await gate();
   if (deny) return deny;
   const txn = req.nextUrl.searchParams.get("txn") ?? "";
@@ -52,7 +54,7 @@ export async function GET(req: NextRequest) {
       staff,
       assigneeEmail: "",
       me: user?.email ?? "",
-      canModerate: !user || user.role === "admin",
+      canModerate: (await getAccess()).can("actions.delete", "edit"),
     });
   } catch (e) {
     console.error("[txn-notes] list failed:", e instanceof Error ? e.message : e);
@@ -61,6 +63,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const noAccess = await apiGuard(["accounting", "edit"]);
+  if (noAccess) return noAccess;
   const { user, deny } = await gate();
   if (deny) return deny;
   const b = await req.json().catch(() => null);
@@ -71,7 +75,7 @@ export async function PATCH(req: NextRequest) {
   try {
     const author = await transactionNoteAuthor(id);
     if (author === null) return NextResponse.json({ error: "Note not found." }, { status: 404 });
-    if (!canModify(user, author)) return NextResponse.json({ error: "You can only edit your own notes." }, { status: 403 });
+    if (!(await canModify(user, author))) return NextResponse.json({ error: "You can only edit your own notes." }, { status: 403 });
     const note = await updateTransactionNote(id, body);
     if (!note) return NextResponse.json({ error: "Note not found." }, { status: 404 });
     return NextResponse.json({ note });
@@ -82,6 +86,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const noAccess = await apiGuard(["accounting", "edit"]);
+  if (noAccess) return noAccess;
   const { user, deny } = await gate();
   if (deny) return deny;
   const id = Number(req.nextUrl.searchParams.get("id"));
@@ -89,7 +95,7 @@ export async function DELETE(req: NextRequest) {
   try {
     const author = await transactionNoteAuthor(id);
     if (author === null) return NextResponse.json({ ok: true }); // already gone
-    if (!canModify(user, author)) return NextResponse.json({ error: "You can only delete your own notes." }, { status: 403 });
+    if (!(await canModify(user, author))) return NextResponse.json({ error: "You can only delete your own notes." }, { status: 403 });
     await deleteTransactionNote(id);
     return NextResponse.json({ ok: true });
   } catch (e) {
@@ -99,6 +105,8 @@ export async function DELETE(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const noAccess = await apiGuard(["accounting", "edit"]);
+  if (noAccess) return noAccess;
   const { user, deny } = await gate();
   if (deny) return deny;
   const b = await req.json().catch(() => null);

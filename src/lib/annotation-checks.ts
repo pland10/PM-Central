@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { resolveCategoryForSave } from "@/lib/transaction-categories-db";
 import { unitBelongsToProperty } from "@/lib/rentvine-units";
 import type { AnnotationPatch } from "@/lib/transactions-view";
+import { getAccess } from "@/lib/access/access";
 
 // Server-side checks for a transaction (or split-line) edit, shared by the
 // row PATCH, the split-line PATCH and saving a split:
@@ -18,7 +19,7 @@ export async function checkAnnotationPatch(
 ): Promise<{ patch: AnnotationPatch } | { error: string; status: number }> {
   if (patch.categoryOverride) {
     const decision = await resolveCategoryForSave(patch.categoryOverride, {
-      isAdmin: !user || user.role === "admin", // basic-auth operator = admin
+      isAdmin: (await getAccess()).can("admin", "edit"), // basic-auth operator = admin
       by: user?.email ?? "operator",
     });
     if ("error" in decision) return { error: decision.error, status: 400 };

@@ -5,6 +5,7 @@ import { isMeetingDate, meetingDateOptions, mondayOf, propertyPeople, splitMeeti
 import { getPropertyOrder, notesForDate, previousNotes, removedPropertyIds, woNeededForDate } from "@/lib/meetings-db";
 import { MeetingSheet, type MeetingRow } from "./MeetingSheet";
 import { MeetingTabs } from "./MeetingTabs";
+import { requireAccess } from "@/lib/access/access";
 
 // Monday tactical meeting: walk every house (Rental Units, then Squatter Watch),
 // take a dated note on each. Date defaults to this week's Monday; ?date= picks a
@@ -16,6 +17,7 @@ export default async function MeetingsPage({
 }: {
   searchParams: Promise<{ date?: string }>;
 }) {
+  await requireAccess("meetings");
   requireFeature("meetings");
   const { date: raw } = await searchParams;
   const date = isMeetingDate(raw) ? raw : mondayOf(new Date());

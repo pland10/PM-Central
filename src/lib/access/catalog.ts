@@ -1,3 +1,4 @@
+import type { FeatureKey } from "@/config/features";
 import type { Area } from "@/lib/access/policy";
 
 // Everything that can be secured, shown as rows in Admin → Access.
@@ -55,14 +56,35 @@ export const CATALOG: Area[] = [
   // ── Actions ──────────────────────────────────────────────────────────────
   { key: "actions.rentReminders", section: "Actions", label: "Send rent reminders to tenants", levels: ["edit"], sensitive: true, legacy: all },
   { key: "accounting.approve", section: "Actions", label: "Approve owner draws", parent: "accounting", levels: ["edit"], sensitive: true, legacy: "approver" },
-  { key: "actions.delete", section: "Actions", label: "Delete records", description: "Inspections, photos, receipts, notes", levels: ["edit"], sensitive: true, legacy: admin },
+  { key: "actions.delete", section: "Actions", label: "Delete records & moderate notes", description: "Delete inspections, photos, receipts; edit or delete other people's notes", levels: ["edit"], sensitive: true, legacy: admin },
 
   // ── Admin ────────────────────────────────────────────────────────────────
-  { key: "admin", section: "Admin", label: "Admin pages", description: "Data sources, filters, categories, preventive, meeting topics, templates", levels: ["view", "edit"], sensitive: true, legacy: admin },
+  { key: "admin", section: "Admin", label: "Admin pages & settings", description: "Admin pages, plus admin settings inside sections: calendar setup, inspection settings, strategic topics, bank filters, editing others' inspections", levels: ["view", "edit"], sensitive: true, legacy: admin },
   { key: "admin.access", section: "Admin", label: "Manage access", description: "This page: roles and who has them", levels: ["edit"], sensitive: true, legacy: admin },
 ];
 
 export const AREA_KEYS = new Set(CATALOG.map((a) => a.key));
+
+// Sidebar module (src/config/features.ts) → the area that decides who sees it.
+export const FEATURE_AREA: Record<FeatureKey, string> = {
+  dashboard: "dashboard",
+  properties: "properties",
+  squatterWatch: "squatterWatch",
+  portfolios: "portfolios",
+  leases: "leases",
+  tenants: "tenants",
+  workOrders: "maintenance",
+  maintenance: "maintenance",
+  showings: "showings",
+  search: "search",
+  teamComms: "teamComms",
+  inspections: "inspections",
+  invoicing: "invoicing",
+  securityDeposits: "securityDeposits",
+  accounting: "accounting",
+  calendar: "calendar",
+  meetings: "meetings",
+};
 
 // Starter roles (Admin → Access → "Add starter roles"): a first cut to edit.
 export const STARTER_ROLES: Array<{ id: string; name: string; description: string; grants: Record<string, "view" | "edit"> }> = [

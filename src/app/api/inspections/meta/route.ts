@@ -4,6 +4,7 @@ import { getInspectionMetaTables } from "@/lib/inspections/db";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isFeatureEnabled } from "@/config/features";
 import type { Inspector } from "@/lib/inspections/types";
+import { apiGuard } from "@/lib/access/access";
 
 // Reference data for the inspection create/edit form: properties, reasons,
 // services, special instructions (from the single DB), plus the inspectors
@@ -11,6 +12,8 @@ import type { Inspector } from "@/lib/inspections/types";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const noAccess = await apiGuard(["inspections", "view"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("inspections")) {
     return NextResponse.json({ error: "Inspections is disabled." }, { status: 404 });
   }

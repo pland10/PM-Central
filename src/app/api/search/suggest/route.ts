@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { apiGuard } from "@/lib/access/access";
 import { suggestValues, SUGGEST_FIELDS } from "@/lib/search-db";
 import { isFeatureEnabled } from "@/config/features";
 
@@ -8,6 +9,8 @@ import { isFeatureEnabled } from "@/config/features";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const noAccess = await apiGuard(["search"]);
+  if (noAccess) return noAccess;
   if (!isFeatureEnabled("search")) return NextResponse.json({ items: [] }, { status: 404 });
 
   const sp = req.nextUrl.searchParams;

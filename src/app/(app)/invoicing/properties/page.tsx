@@ -4,6 +4,7 @@ import { loadWatched } from "@/lib/receipts-db";
 import { InvoicingTabs } from "../InvoicingTabs";
 import { SetupNeeded } from "../customers/SetupNeeded";
 import { WatchedView, type Candidate } from "./WatchedView";
+import { requireAccess } from "@/lib/access/access";
 
 // The Squatter Watch programme list: the addresses inspector receipts can
 // reference. Add a Rentvine property (from PM-Central's synced properties) or
@@ -11,6 +12,7 @@ import { WatchedView, type Candidate } from "./WatchedView";
 export const dynamic = "force-dynamic";
 
 export default async function WatchedPropertiesPage() {
+  await requireAccess("invoicing");
   requireFeature("invoicing");
   const watched = await loadWatched();
   if (!watched) {

@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { getSyncStatusMap } from "@/lib/sync-status";
 import { DATA_SOURCES } from "@/config/data-sources";
 import { RefreshButton } from "./RefreshButton";
 import { ShrinkPhotosButton } from "./ShrinkPhotosButton";
 import { formatEasternTimestamp } from "@/lib/format";
+import { requireAccess, getAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
@@ -21,10 +21,9 @@ function timeAgo(d: Date | null): string {
   return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
-
 export default async function AdminDataPage() {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "admin") notFound();
+  await requireAccess("admin");
+  if (!(await getAccess()).can("admin", "edit")) notFound();
 
   const status = await getSyncStatusMap();
 

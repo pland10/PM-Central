@@ -1,7 +1,8 @@
-import { notFound } from "next/navigation";
+
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { loadManagementKpis } from "@/lib/management-dashboard";
 import { ManagementDashboard } from "./ManagementDashboard";
+import { requireAccess } from "@/lib/access/access";
 
 // Management Dashboard: KPI charts for review/accountability (work orders +
 // accounting ops to start). Separate from the main dashboard; admins only.
@@ -9,8 +10,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60; // headroom for the live work-order + plaid queries
 
 export default async function ManagementDashboardPage() {
+  await requireAccess("management");
   const user = await getCurrentUser();
-  if (!user || user.role !== "admin") notFound();
 
   const data = await loadManagementKpis(12);
 
@@ -27,7 +28,7 @@ export default async function ManagementDashboardPage() {
           As of {new Date(data.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}
         </span>
       </div>
-      <ManagementDashboard data={data} initialLayout={user.managementLayout ?? null} canPersist />
+      <ManagementDashboard data={data} initialLayout={user?.managementLayout ?? null} canPersist={!!user} />
     </div>
   );
 }

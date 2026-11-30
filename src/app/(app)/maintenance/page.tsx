@@ -8,12 +8,14 @@ import { buildPropertyChoices, listPropertyOptions } from "@/lib/property-option
 import { listActiveUnits } from "@/lib/rentvine-units";
 import { MaintenanceView } from "./MaintenanceView";
 import { NewWorkOrder } from "./NewWorkOrder";
+import { requireAccess } from "@/lib/access/access";
 
 export const dynamic = "force-dynamic";
 
 // New work-order screen, side by side with /work-orders until it replaces it.
 // Off unless FEATURE_MAINTENANCE=on.
 export default async function MaintenancePage() {
+  await requireAccess("maintenance");
   requireFeature("maintenance");
   const [rows, notes, techs, staff, properties, units] = await Promise.all([
     listWorkOrders(),
