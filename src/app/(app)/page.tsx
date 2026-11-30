@@ -356,7 +356,8 @@ export default async function DashboardPage() {
                   tenant: d.tenant,
                   address: d.address,
                   amount: d.amount,
-                  email: d.email,
+                  // Without "Tenant email & phone" the browser only learns that an email exists.
+                  email: d.email ? (view.tenantContact ? d.email : "on file") : null,
                   lastRemindedAt: reminded[d.key] ?? null,
                 }))}
               />

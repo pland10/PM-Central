@@ -4,7 +4,7 @@ import { loadWatched } from "@/lib/receipts-db";
 import { InvoicingTabs } from "../InvoicingTabs";
 import { SetupNeeded } from "../customers/SetupNeeded";
 import { WatchedView, type Candidate } from "./WatchedView";
-import { requireAccess } from "@/lib/access/access";
+import { requireAccess, getDataView } from "@/lib/access/access";
 
 // The Squatter Watch programme list: the addresses inspector receipts can
 // reference. Add a Rentvine property (from PM-Central's synced properties) or
@@ -23,6 +23,7 @@ export default async function WatchedPropertiesPage() {
       </div>
     );
   }
+  const view = await getDataView();
   const props = await prisma.property.findMany({
     where: { status: "active", externalId: { not: null } },
     select: { externalId: true, street1: true, city: true, state: true, zip: true, portfolio: { select: { name: true } } },
@@ -33,7 +34,7 @@ export default async function WatchedPropertiesPage() {
     // Rentvine property id is the last segment.
     rentvinePropertyId: String(p.externalId).split(":").pop() ?? "",
     address: [p.street1, [p.city, [p.state, p.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")].filter(Boolean).join(", "),
-    label: p.portfolio?.name ?? "",
+    label: view.ownerNames ? p.portfolio?.name ?? "" : "", // portfolio = owner (Admin → Access)
   }));
 
   return (

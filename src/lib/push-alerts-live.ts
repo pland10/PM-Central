@@ -19,6 +19,7 @@ import type {
   ReturnedPayment,
   StaleSync,
 } from "@/lib/push-alerts";
+import { emailsWithAccess } from "@/lib/access/who-can";
 
 // Real dependencies for runPushAlerts: Neon for the returned payments, new/urgent
 // work orders (reusing the dashboard's attention logic), stale syncs, assigned
@@ -182,8 +183,13 @@ export function livePushAlertDeps(): PushAlertDeps {
       }
     },
 
-    recipientsFor(category: string) {
-      return emailsForCategory(category);
+    async recipientsFor(category: string) {
+      const emails = await emailsForCategory(category);
+      // NSF alerts name the tenant and amount: with Admin → Access enforcement
+      // on, only people who may still see tenant money get them.
+      if (category !== "payment_nsf") return emails;
+      const allowed = await emailsWithAccess("data.tenantMoney");
+      return allowed ? emails.filter((e) => allowed.has(e.toLowerCase())) : emails;
     },
 
     async sendPush(emails: string[], payload: PushPayload) {

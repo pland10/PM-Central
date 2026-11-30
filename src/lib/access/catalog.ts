@@ -15,10 +15,10 @@ import type { Area } from "@/lib/access/policy";
 // `legacy` is who has the area while enforcement is off (the app's rules
 // before Access existed). `sensitive` areas are none unless a role grants them.
 
-// Enforcement can only be switched on once every section checks access (the
-// wiring lands section by section). Until then Admin → Access is for setting up
-// roles, and the old rules stay in force — even if the stored switch says "on".
-export const ENFORCEMENT_READY = false;
+// Every page, API and sensitive data type now checks access, so an owner may
+// switch enforcement on in Admin → Access → Settings (it stays off until then).
+// Set false to force the old rules regardless of the stored switch.
+export const ENFORCEMENT_READY = true;
 
 const all = "all" as const;
 const admin = "admin" as const;

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireFeature } from "@/config/features";
+import { requireAccess } from "@/lib/access/access";
 import { loadInvoiceById } from "@/lib/invoicing-query";
 import { propertyLabelMap } from "@/lib/property-options";
 import { partyOf } from "@/config/invoicing-parties";
@@ -11,6 +12,7 @@ import { PrintToolbar } from "./PrintToolbar";
 export const dynamic = "force-dynamic";
 
 export default async function InvoicePrintPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAccess("invoicing");
   requireFeature("invoicing");
   const { id } = await params;
   const [inv, labels] = await Promise.all([loadInvoiceById(id), propertyLabelMap()]);
