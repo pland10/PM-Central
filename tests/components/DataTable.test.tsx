@@ -236,4 +236,36 @@ describe("DataTable", () => {
     expect(screen.getByText("25 Thorney Lane").closest("tr")).toHaveClass("split-tint");
     expect(screen.getByText("66 Francis Court").closest("tr")).not.toHaveClass("split-tint");
   });
+
+  // Typing in a column filter shrinks the table, which nudges the page's
+  // scroll position; that used to close the popover after every letter.
+  it("keeps a text filter open while typing, even when the page scrolls", async () => {
+    const user = userEvent.setup();
+    const cols: Column<Row>[] = [
+      { key: "address", header: "Address", render: (r) => r.address, filter: { type: "text", value: (r) => r.address } },
+    ];
+    render(<DataTable rows={rows} columns={cols} rowKey={(r) => r.id} />);
+    await user.click(screen.getByTitle("Filter"));
+    const box = screen.getByPlaceholderText("Contains…");
+    for (const ch of "oak") {
+      await user.type(box, ch);
+      window.dispatchEvent(new Event("scroll")); // layout shift after the rows filter
+    }
+    expect(screen.getByPlaceholderText("Contains…")).toHaveValue("oak");
+    expect(screen.getByText("1 of 4")).toBeInTheDocument();
+  });
+
+  it("still closes the filter on Escape or a click outside", async () => {
+    const user = userEvent.setup();
+    const cols: Column<Row>[] = [
+      { key: "address", header: "Address", render: (r) => r.address, filter: { type: "text", value: (r) => r.address } },
+    ];
+    render(<DataTable rows={rows} columns={cols} rowKey={(r) => r.id} />);
+    await user.click(screen.getByTitle("Filter"));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByPlaceholderText("Contains…")).not.toBeInTheDocument();
+    await user.click(screen.getByTitle("Filter"));
+    await user.click(document.body);
+    expect(screen.queryByPlaceholderText("Contains…")).not.toBeInTheDocument();
+  });
 });
