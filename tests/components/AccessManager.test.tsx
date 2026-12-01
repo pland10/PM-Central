@@ -76,4 +76,19 @@ describe("Admin → Access", () => {
     await user.click(screen.getByRole("tab", { name: "Settings" }));
     expect(screen.getByRole("button", { name: /turn on enforcement/i })).toBeDisabled();
   });
+
+  it("People: Preview starts a preview of that person and opens the app as them", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    const user = userEvent.setup();
+    render(<AccessManager initial={data()} />);
+    await user.click(screen.getByRole("button", { name: "Preview as Pam" }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/admin/access/preview",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ email: "pam@pmi.com" }) })
+    );
+    expect(assign).toHaveBeenCalledWith("/");
+    // owners always see everything — nothing to preview
+    expect(screen.queryByRole("button", { name: "Preview as Paul" })).not.toBeInTheDocument();
+  });
 });
