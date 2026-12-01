@@ -94,6 +94,17 @@ function People({
   const [q, setQ] = useState("");
   const shown = data.users.filter((u) => `${u.name} ${u.email}`.toLowerCase().includes(q.trim().toLowerCase()));
 
+  async function preview(email: string) {
+    setError(null);
+    const res = await fetch("/api/admin/access/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    if (!res.ok) return setError("Couldn't start the preview.");
+    window.location.assign("/");
+  }
+
   async function assign(email: string, roleId: string | null) {
     setError(null);
     const prev = data;
@@ -133,6 +144,7 @@ function People({
                   {u.owner ? (
                     <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Owner · full access</span>
                   ) : (
+                    <div className="flex items-center gap-2">
                     <select
                       aria-label={`Role for ${u.name}`}
                       value={u.roleId ?? ""}
@@ -146,6 +158,15 @@ function People({
                         </option>
                       ))}
                     </select>
+                    <button
+                      onClick={() => preview(u.email)}
+                      aria-label={`Preview as ${u.name}`}
+                      title="See the app exactly as this person's role allows"
+                      className="rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:border-brand-500 hover:text-brand-600"
+                    >
+                      Preview
+                    </button>
+                    </div>
                   )}
                 </td>
               </tr>
