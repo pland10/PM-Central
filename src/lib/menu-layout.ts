@@ -20,6 +20,8 @@ export const DEFAULT_MENU: MenuEntry[] = [
   { item: "maintenance" },
   { item: "showings" },
   { heading: "Property Data", items: ["properties", "portfolios", "leases", "tenants", "workOrders", "securityDeposits"] },
+  { item: "management" },
+  { item: "notifications" },
 ];
 export const DEFAULT_HIDDEN = ["squatterWatch"];
 
