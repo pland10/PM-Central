@@ -28,6 +28,9 @@ export { ENFORCEMENT_READY };
 export interface Access {
   mode: AccessMode;
   roleName: string | null;
+  // Set while an access manager is previewing someone else (Admin → Access →
+  // People → Preview): the app shows exactly that person's role.
+  preview?: { email: string; roleName: string | null };
   level(key: string): Level;
   can(key: string, need?: Exclude<Level, "none">): boolean;
 }
@@ -98,8 +101,49 @@ export async function accessFor(user: AppUser | null): Promise<Access> {
   }
 }
 
-// Per request (React cache): the current user's access.
-export const getAccess = cache(async (): Promise<Access> => accessFor(await getCurrentUser()));
+// "Preview as": the cookie holds the email being previewed. Honoured only for
+// people who can manage access, and it can only ever narrow what they see —
+// the app shows the previewed person's role (as if enforcement were on).
+export const PREVIEW_COOKIE = "pmc_access_preview";
+
+async function previewEmail(): Promise<string | null> {
+  try {
+    const { cookies } = await import("next/headers");
+    const v = (await cookies()).get(PREVIEW_COOKIE)?.value?.trim().toLowerCase();
+    return v && v.includes("@") ? v : null;
+  } catch {
+    return null; // outside a request
+  }
+}
+
+async function previewAccess(email: string): Promise<Access> {
+  try {
+    const held = await getUserGrants(email);
+    const a = held
+      ? make("enforced", held.roleName, (key) => levelFor(CATALOG, held.grants, key))
+      : make("enforced", null, () => "none");
+    return { ...a, preview: { email, roleName: held?.roleName ?? null } };
+  } catch (e) {
+    console.error("[access] preview failed; showing nothing", e);
+    return { ...make("enforced", null, () => "none"), preview: { email, roleName: null } };
+  }
+}
+
+// The signed-in person's own access, ignoring any preview (used to authorise
+// starting / exiting a preview).
+export async function realAccess(): Promise<Access> {
+  return accessFor(await getCurrentUser());
+}
+
+export async function resolveAccess(): Promise<Access> {
+  const real = await realAccess();
+  const target = await previewEmail();
+  if (!target || !real.can("admin.access", "edit")) return real;
+  return previewAccess(target);
+}
+
+// Per request (React cache): the current user's access (or the preview).
+export const getAccess = cache(resolveAccess);
 
 // Pages: 404 unless allowed (same as a page that doesn't exist).
 export async function requireAccess(key: string, need: Exclude<Level, "none"> = "view"): Promise<Access> {

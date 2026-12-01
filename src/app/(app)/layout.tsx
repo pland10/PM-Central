@@ -6,6 +6,7 @@ import { getAccess } from "@/lib/access/access";
 import { FEATURE_AREA } from "@/lib/access/catalog";
 import { dataViewOf } from "@/lib/access/data-view";
 import { DataViewProvider } from "@/components/DataViewContext";
+import { PreviewBanner } from "@/components/PreviewBanner";
 import { Logo } from "@/components/Logo";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { SignOutButton } from "@/components/SignOutButton";
@@ -633,6 +634,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
       {/* Main */}
       <div className="flex min-w-0 flex-1 flex-col">
+        {access.preview && <PreviewBanner email={access.preview.email} roleName={access.preview.roleName} />}
         {/* Top bar: dark like the sidebar so the app reads as one frame (the
             env indicator still recolors it on dev/staging). Left: the product
             mark + name and the current page; right: who's signed in. */}
