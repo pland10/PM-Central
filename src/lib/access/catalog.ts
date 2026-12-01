@@ -65,8 +65,9 @@ export const CATALOG: Area[] = [
 
 export const AREA_KEYS = new Set(CATALOG.map((a) => a.key));
 
-// Sidebar module (src/config/features.ts) → the area that decides who sees it.
-export const FEATURE_AREA: Record<FeatureKey, string> = {
+// Sidebar module (src/config/features.ts) → the area that decides who sees it;
+// null = everyone signed in (Notifications: each person's own settings).
+export const FEATURE_AREA: Record<FeatureKey, string | null> = {
   dashboard: "dashboard",
   properties: "properties",
   squatterWatch: "squatterWatch",
@@ -84,7 +85,15 @@ export const FEATURE_AREA: Record<FeatureKey, string> = {
   accounting: "accounting",
   calendar: "calendar",
   meetings: "meetings",
+  notifications: null,
+  management: "management",
 };
+
+// May this person see a sidebar module? (Feature flags are checked separately.)
+export function featureVisible(feature: FeatureKey, can: (area: string) => boolean): boolean {
+  const area = FEATURE_AREA[feature];
+  return area === null || can(area);
+}
 
 // Starter roles (Admin → Access → "Add starter roles"): a first cut to edit.
 export const STARTER_ROLES: Array<{ id: string; name: string; description: string; grants: Record<string, "view" | "edit"> }> = [
