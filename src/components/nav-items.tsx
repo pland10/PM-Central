@@ -200,4 +200,28 @@ export const NAV_ITEMS: { href: string; label: string; feature: FeatureKey; icon
       </>
     ),
   },
+  {
+    href: "/management",
+    label: "Management",
+    feature: "management",
+    icon: (
+      <>
+        <path d="M3 3v18h18" />
+        <rect x="7" y="12" width="3" height="6" rx="0.5" />
+        <rect x="12" y="8" width="3" height="10" rx="0.5" />
+        <rect x="17" y="4" width="3" height="14" rx="0.5" />
+      </>
+    ),
+  },
+  {
+    href: "/notifications",
+    label: "Notifications",
+    feature: "notifications",
+    icon: (
+      <>
+        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      </>
+    ),
+  },
 ];

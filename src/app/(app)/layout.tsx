@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { BRAND } from "@/config/brand";
 import { isFeatureEnabled, type FeatureKey } from "@/config/features";
 import { getAccess } from "@/lib/access/access";
-import { FEATURE_AREA } from "@/lib/access/catalog";
+import { featureVisible } from "@/lib/access/catalog";
 import { dataViewOf } from "@/lib/access/data-view";
 import { DataViewProvider } from "@/components/DataViewContext";
 import { PreviewBanner } from "@/components/PreviewBanner";
@@ -80,13 +80,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const access = await getAccess();
   // Order and groups from Admin → Menu (default if nothing saved).
   const navLayout = reconcileMenu(await getSavedMenu(), nav.map((n) => n.feature)).entries as NavEntry[];
-  const canSee = (feature: FeatureKey) => isFeatureEnabled(feature) && access.can(FEATURE_AREA[feature]);
+  const canSee = (feature: FeatureKey) => isFeatureEnabled(feature) && featureVisible(feature, (area) => access.can(area));
 
   // Names for the top bar's "/ Page" (menu items + the admin pages).
   const pageLinks = [
     ...nav.filter((n) => canSee(n.feature)).map((n) => ({ href: n.href, label: n.label })),
-    { href: "/notifications", label: "Notifications" },
-    { href: "/management", label: "Management" },
     { href: "/admin/data", label: "Data sources" },
     { href: "/admin/transaction-filters", label: "Transaction filters" },
     { href: "/admin/transaction-categories", label: "Transaction categories" },
@@ -136,11 +134,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </span>
         </Link>
         <nav className="flex flex-col gap-0.5 p-3 text-sm">
-          {navLayout.map((entry) => {
+          {navLayout.map((entry, i) => {
             if ("item" in entry) {
               const item = navByFeature[entry.item];
               if (!item || !canSee(item.feature)) return null;
-              return <NavLink key={item.href} item={item} />;
+              // An ungrouped item right after a group gets a divider, so it
+              // doesn't read as part of that group.
+              const afterGroup = i > 0 && "heading" in navLayout[i - 1];
+              return afterGroup ? (
+                <div key={item.href} className="mt-2 border-t pt-2" style={{ borderColor: "rgba(255,255,255,0.12)" }}>
+                  <NavLink item={item} />
+                </div>
+              ) : (
+                <NavLink key={item.href} item={item} />
+              );
             }
             const groupItems = entry.items
               .map((f) => navByFeature[f])
@@ -159,61 +166,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               </NavSection>
             );
           })}
-          <div className="mt-4 border-t pt-3" style={{ borderColor: "rgba(255,255,255,0.12)" }}>
-            <Link
-              href="/notifications"
-              title="Notifications"
-              aria-label="Notifications"
-              className="flex items-center gap-2.5 rounded-md px-3 py-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="shrink-0"
-                style={{ color: BRAND.colors.primary }}
-                aria-hidden="true"
-              >
-                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-              </svg>
-              <span className="nav-label">Notifications</span>
-            </Link>
-          </div>
-          {access.can("management") && (
-            <div className="mt-4 border-t pt-3" style={{ borderColor: "rgba(255,255,255,0.12)" }}>
-              <Link
-                href="/management"
-                title="Management"
-                aria-label="Management"
-                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0"
-                  style={{ color: BRAND.colors.primary }}
-                  aria-hidden="true"
-                >
-                  <path d="M3 3v18h18" />
-                  <rect x="7" y="12" width="3" height="6" rx="0.5" />
-                  <rect x="12" y="8" width="3" height="10" rx="0.5" />
-                  <rect x="17" y="4" width="3" height="14" rx="0.5" />
-                </svg>
-                <span className="nav-label">Management</span>
-              </Link>
-            </div>
+          {/* Notifications and Management are regular menu items now (Admin → Menu);
+              only the Admin section stays pinned at the bottom. */}
+          {(access.can("admin") || access.can("admin.access", "edit")) && (
+            <div className="mt-4 border-t" style={{ borderColor: "rgba(255,255,255,0.12)" }} />
           )}
           {(access.can("admin") || access.can("admin.access", "edit")) && (
             <NavSection id={sectionId("Admin")} heading="Admin" initialOpen={sectionOpen("Admin")}>

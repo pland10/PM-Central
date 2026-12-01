@@ -22,7 +22,9 @@ export type FeatureKey =
   | "securityDeposits"
   | "accounting"
   | "calendar"
-  | "meetings";
+  | "meetings"
+  | "notifications"
+  | "management";
 
 function flag(envName: string, defaultOn = true): boolean {
   const v = process.env[`FEATURE_${envName}`];
@@ -57,6 +59,10 @@ export const FEATURES: Record<FeatureKey, boolean> = {
   calendar: flag("CALENDAR"),
   // Weekly meeting run-sheets (Monday tactical: dated per-house notes).
   meetings: flag("MEETINGS"),
+  // Menu items that were pinned below the menu before Admin → Menu could place
+  // them; on everywhere (who sees Management is decided by Admin → Access).
+  notifications: flag("NOTIFICATIONS"),
+  management: flag("MANAGEMENT"),
 };
 
 export function isFeatureEnabled(key: FeatureKey): boolean {
