@@ -5,7 +5,7 @@ import { NotesPanel } from "@/components/NotesPanel";
 
 // Notes thread for one work order (opened from the Work Orders list /
 // Maintenance). "Email to" defaults to the work order's assignee, if they use
-// PM-Central. The panel itself is shared (src/components/NotesPanel.tsx).
+// PM-Central. Rich text (formatting, links, pictures). The panel itself is shared (src/components/NotesPanel.tsx).
 export function WorkOrderNotes({
   wo,
   onClose,
@@ -29,6 +29,7 @@ export function WorkOrderNotes({
       onClose={onClose}
       onAdded={onAdded}
       onChanged={onChanged}
+      rich
     />
   );
 }

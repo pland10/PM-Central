@@ -10,6 +10,19 @@ import { pendingNumber, resolveWorkOrderId } from "@/lib/created-work-orders";
 import { getTech } from "@/lib/work-order-tech-db";
 import { notifyWorkOrderNote } from "@/lib/notify-wo-updated";
 import { apiGuard, getAccess } from "@/lib/access/access";
+import { htmlToPlain, sanitizeNoteHtml } from "@/lib/rich-text";
+
+// The note from a request: rich text (`bodyHtml`, sanitized here — never trust
+// the browser's HTML) wins over plain `body`. `body` is always the plain-text
+// copy (list previews, search, tech pings); `html` is null for plain notes.
+function readBody(b: { body?: unknown; bodyHtml?: unknown } | null): { body: string | null; html: string | null } {
+  if (typeof b?.bodyHtml === "string") {
+    const html = sanitizeNoteHtml(b.bodyHtml);
+    const body = normalizeNoteBody(htmlToPlain(html));
+    return body ? { body, html } : { body: null, html: null };
+  }
+  return { body: normalizeNoteBody(b?.body), html: null };
+}
 
 // Work-order notes (Work Orders list → Notes). Any signed-in user.
 //   GET    ?wo=<id>                     → notes (newest first) + who can be emailed
@@ -17,6 +30,7 @@ import { apiGuard, getAccess } from "@/lib/access/access";
 //                                          (one address or a list), and only to
 //                                          PM-Central users — one email to all.
 //   PATCH  { id, body }                 → edit a note (author or an admin)
+//   (POST/PATCH may send `bodyHtml` instead of `body` for a rich-text note.)
 //   DELETE ?id=<id>                     → delete a note (author or an admin)
 export const dynamic = "force-dynamic";
 
@@ -99,7 +113,7 @@ export async function PATCH(req: NextRequest) {
 
   const b = await req.json().catch(() => null);
   const id = Number(b?.id);
-  const body = normalizeNoteBody(b?.body);
+  const { body, html } = readBody(b);
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "Missing note." }, { status: 400 });
   if (!body) return NextResponse.json({ error: "Write a note first." }, { status: 400 });
 
@@ -109,7 +123,7 @@ export async function PATCH(req: NextRequest) {
     if (!(await canModify(user, author))) {
       return NextResponse.json({ error: "You can only edit your own notes." }, { status: 403 });
     }
-    const note = await updateNote(id, body);
+    const note = await updateNote(id, body, html);
     if (!note) return NextResponse.json({ error: "Note not found." }, { status: 404 });
     return NextResponse.json({ note });
   } catch (e) {
@@ -149,7 +163,7 @@ export async function POST(req: NextRequest) {
 
   const b = await req.json().catch(() => null);
   const woId = typeof b?.woId === "string" ? b.woId : "";
-  const body = normalizeNoteBody(b?.body);
+  const { body, html } = readBody(b);
   if (!woId || !body) return NextResponse.json({ error: "Write a note first." }, { status: 400 });
 
   // Only PM-Central users can be emailed — never an arbitrary address.
@@ -166,7 +180,7 @@ export async function POST(req: NextRequest) {
     const { wo } = found;
     const number = wo.wo_number ?? "—";
     const author = user.name || user.email || "PM-Central";
-    const note = await addNote({ woId: found.id, woNumber: number, body, authorEmail: user.email ?? "", authorName: author });
+    const note = await addNote({ woId: found.id, woNumber: number, body, bodyHtml: html, authorEmail: user.email ?? "", authorName: author });
 
     // Ping the in-house tech on this WO (if any) that there's a new note — unless
     // they wrote it. Best-effort; never blocks saving the note.
@@ -181,6 +195,7 @@ export async function POST(req: NextRequest) {
       property: wo.property_address ?? "",
       author,
       body,
+      bodyHtml: html,
       appUrl: `${req.nextUrl.origin}/maintenance`,
       leadSimpleUrl: wo.link ?? undefined,
     });

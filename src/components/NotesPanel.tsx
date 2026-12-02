@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { StaffMember, WorkOrderNote } from "@/lib/work-order-notes";
 
 // A notes thread in a side panel — shared by work orders (Maintenance / Work
@@ -8,6 +8,16 @@ import type { StaffMember, WorkOrderNote } from "@/lib/work-order-notes";
 // anyone; "Add note & email" sends one email to everyone ticked in "Email to".
 // The API (GET ?<listQuery>, POST {...postKey, body, emailTo?}, PATCH {id,
 // body}, DELETE ?id=) decides who may be emailed and who may edit.
+// `rich` (Maintenance) swaps the textarea for a rich-text editor — formatting,
+// links, pictures — and sends `bodyHtml` too; the server sanitizes it.
+
+// Tiptap is only downloaded when a rich panel opens.
+const RichNoteEditor = lazy(() => import("@/components/RichNoteEditor"));
+
+const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// An old plain-text note, as editor content.
+const plainToHtml = (s: string) => s.split("\n").map((l) => `<p>${escHtml(l)}</p>`).join("");
+const hasPicture = (html: string) => /<img\b/i.test(html);
 
 function when(iso: string): string {
   if (!iso) return "";
@@ -31,6 +41,7 @@ export function NotesPanel({
   onClose,
   onAdded,
   onChanged,
+  rich = false,
 }: {
   api: string;
   listQuery: string; // e.g. "wo=abc" / "txn=t1"
@@ -44,16 +55,20 @@ export function NotesPanel({
   // Fired after an edit or delete with the thread's new latest note (null when
   // empty) and count, so the list's Notes cell can stay in sync.
   onChanged?: (latest: WorkOrderNote | null, count: number) => void;
+  rich?: boolean;
 }) {
   const [notes, setNotes] = useState<WorkOrderNote[] | null>(null);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [emailTo, setEmailTo] = useState<string[]>([]);
   const [body, setBody] = useState("");
+  const [bodyHtml, setBodyHtml] = useState(""); // rich mode
+  const [editorKey, setEditorKey] = useState(0); // bump to clear the rich editor
+  const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [me, setMe] = useState("");
   const [canModerate, setCanModerate] = useState(false);
-  const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: number; text: string; html?: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -86,14 +101,14 @@ export function NotesPanel({
   async function saveEdit() {
     if (!editing) return;
     const text = editing.text.trim();
-    if (!text) return;
+    if (!text && !(rich && hasPicture(editing.html ?? ""))) return;
     setBusy(true);
     setMsg(null);
     try {
       const res = await fetch(api, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: editing.id, body: text }),
+        body: JSON.stringify(rich ? { id: editing.id, body: text, bodyHtml: editing.html ?? "" } : { id: editing.id, body: text }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || `Failed (${res.status})`);
@@ -129,20 +144,23 @@ export function NotesPanel({
 
   async function add(withEmail: boolean) {
     const text = body.trim();
-    if (!text) return;
+    if (!text && !(rich && hasPicture(bodyHtml))) return;
+    const note = rich ? { ...postKey, body: text, bodyHtml } : { ...postKey, body: text };
     setBusy(true);
     setMsg(null);
     try {
       const res = await fetch(api, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(withEmail ? { ...postKey, body: text, emailTo } : { ...postKey, body: text }),
+        body: JSON.stringify(withEmail ? { ...note, emailTo } : note),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || `Failed (${res.status})`);
       const next = [d.note as WorkOrderNote, ...(notes ?? [])];
       setNotes(next);
       setBody("");
+      setBodyHtml("");
+      setEditorKey((k) => k + 1);
       onAdded?.(d.note, next.length);
       if (withEmail) {
         setMsg(
@@ -158,7 +176,8 @@ export function NotesPanel({
     }
   }
 
-  const empty = !body.trim();
+  const empty = !body.trim() && !(rich && hasPicture(bodyHtml));
+  const editEmpty = !!editing && !editing.text.trim() && !(rich && hasPicture(editing.html ?? ""));
   const btn =
     "rounded-md border px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -177,21 +196,41 @@ export function NotesPanel({
         </div>
 
         <div className="space-y-2 border-b border-slate-200 p-4">
-          <label className="block text-xs font-medium text-slate-600" htmlFor="notes-panel-body">
-            New note
-          </label>
-          <textarea
-            id="notes-panel-body"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            rows={3}
-            placeholder={placeholder}
-            className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 font-sans text-sm focus:border-brand-500 focus:outline-none"
-          />
+          {rich ? (
+            <>
+              <div className="block text-xs font-medium text-slate-600">New note</div>
+              <Suspense fallback={<p className="text-xs text-slate-400">Loading editor…</p>}>
+                <RichNoteEditor
+                  key={editorKey}
+                  ariaLabel="New note"
+                  placeholder={placeholder}
+                  onBusyChange={setUploading}
+                  onChange={(html, text) => {
+                    setBodyHtml(html);
+                    setBody(text);
+                  }}
+                />
+              </Suspense>
+            </>
+          ) : (
+            <>
+              <label className="block text-xs font-medium text-slate-600" htmlFor="notes-panel-body">
+                New note
+              </label>
+              <textarea
+                id="notes-panel-body"
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                rows={3}
+                placeholder={placeholder}
+                className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 font-sans text-sm focus:border-brand-500 focus:outline-none"
+              />
+            </>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={busy || empty}
+              disabled={busy || uploading || empty}
               onClick={() => add(false)}
               className={`${btn} border-brand-600 bg-brand-600 text-white hover:bg-brand-700`}
             >
@@ -200,7 +239,7 @@ export function NotesPanel({
             <span className="text-xs text-slate-400">or</span>
             <button
               type="button"
-              disabled={busy || empty || emailTo.length === 0}
+              disabled={busy || uploading || empty || emailTo.length === 0}
               onClick={() => add(true)}
               className={`${btn} border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}
             >
@@ -223,17 +262,28 @@ export function NotesPanel({
               {notes.map((n) =>
                 editing?.id === n.id ? (
                   <li key={n.id} className="rounded-md border border-brand-300 p-3">
-                    <textarea
-                      aria-label="Edit note"
-                      value={editing.text}
-                      onChange={(e) => setEditing({ id: n.id, text: e.target.value })}
-                      rows={3}
-                      className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 font-sans text-sm focus:border-brand-500 focus:outline-none"
-                    />
+                    {rich ? (
+                      <Suspense fallback={<p className="text-xs text-slate-400">Loading editor…</p>}>
+                        <RichNoteEditor
+                          ariaLabel="Edit note"
+                          initialHtml={n.bodyHtml ?? plainToHtml(n.body)}
+                          onBusyChange={setUploading}
+                          onChange={(html, text) => setEditing({ id: n.id, text, html })}
+                        />
+                      </Suspense>
+                    ) : (
+                      <textarea
+                        aria-label="Edit note"
+                        value={editing.text}
+                        onChange={(e) => setEditing({ id: n.id, text: e.target.value })}
+                        rows={3}
+                        className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 font-sans text-sm focus:border-brand-500 focus:outline-none"
+                      />
+                    )}
                     <div className="mt-2 flex items-center gap-2">
                       <button
                         type="button"
-                        disabled={busy || !editing.text.trim()}
+                        disabled={busy || uploading || editEmpty}
                         onClick={saveEdit}
                         className={`${btn} border-brand-600 bg-brand-600 text-white hover:bg-brand-700`}
                       >
@@ -251,7 +301,19 @@ export function NotesPanel({
                   </li>
                 ) : (
                   <li key={n.id} className="group rounded-md border border-slate-200 p-3">
-                    <p className="whitespace-pre-wrap break-words font-sans text-sm text-slate-800">{n.body}</p>
+                    {n.bodyHtml ? (
+                      // Sanitized on the server (src/lib/rich-text.ts). Click a picture to open it full size.
+                      <div
+                        className="rich-note break-words font-sans text-sm text-slate-800 [&_img]:cursor-zoom-in"
+                        onClick={(e) => {
+                          const t = e.target as HTMLElement;
+                          if (t.tagName === "IMG") window.open((t as HTMLImageElement).src, "_blank", "noopener,noreferrer");
+                        }}
+                        dangerouslySetInnerHTML={{ __html: n.bodyHtml }}
+                      />
+                    ) : (
+                      <p className="whitespace-pre-wrap break-words font-sans text-sm text-slate-800">{n.body}</p>
+                    )}
                     <div className="mt-1 flex items-start justify-between gap-2">
                       <p className="text-xs text-slate-400">
                         {n.authorName || n.authorEmail} · {when(n.createdAt)}
@@ -263,7 +325,7 @@ export function NotesPanel({
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => setEditing({ id: n.id, text: n.body })}
+                            onClick={() => setEditing({ id: n.id, text: n.body, html: n.bodyHtml ?? (rich ? plainToHtml(n.body) : undefined) })}
                             className="font-medium text-slate-500 hover:text-brand-600 disabled:opacity-50"
                           >
                             Edit
