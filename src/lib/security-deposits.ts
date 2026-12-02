@@ -9,6 +9,7 @@
 // leases, PMI-held on moved-out leases (pending refund), and owner-held
 // (excluded). Needs RENTVINE_API_KEY / RENTVINE_API_SECRET and a base URL
 // (RENTVINE_BASE_URL) on the service — the same creds the work-order create uses.
+import { fetchReport, reportsConfigured } from "@/lib/rentvine-reports";
 
 export type DepositHolder = "pmi" | "owner";
 
@@ -50,7 +51,7 @@ const COLUMNS = [
 ];
 
 export function isRentvineConfigured(): boolean {
-  return Boolean((process.env.RENTVINE_API_KEY || "") && (process.env.RENTVINE_API_SECRET || ""));
+  return reportsConfigured();
 }
 
 function baseUrl(): string {
@@ -82,9 +83,7 @@ function isMovedOut(statusName: string, moveOutDate: string): boolean {
 }
 
 export async function fetchSecurityDeposits(): Promise<DepositsResult> {
-  const apiKey = process.env.RENTVINE_API_KEY || "";
-  const apiSecret = process.env.RENTVINE_API_SECRET || "";
-  if (!apiKey || !apiSecret) {
+  if (!reportsConfigured()) {
     return {
       ok: false,
       status: 503,
@@ -92,7 +91,6 @@ export async function fetchSecurityDeposits(): Promise<DepositsResult> {
     };
   }
 
-  const auth = Buffer.from(`${apiKey}:${apiSecret}`).toString("base64");
   const json = encodeURIComponent(
     JSON.stringify({ displayColumns: COLUMNS, orderBys: ["securityDepositBalance"] })
   );
@@ -100,10 +98,8 @@ export async function fetchSecurityDeposits(): Promise<DepositsResult> {
 
   let payload: unknown;
   try {
-    const res = await fetch(url, {
-      headers: { Accept: "application/json", Authorization: `Basic ${auth}` },
-      cache: "no-store",
-    });
+    // Shared live-report path: reports key if set, one patient retry on 429/5xx.
+    const res = await fetchReport(url);
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       return {

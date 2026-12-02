@@ -22,6 +22,7 @@ export interface RetryInfo {
   delayMs: number; // how long we're about to wait
   status?: number; // set when the failure was a retryable HTTP status
   error?: unknown; // set when the failure was a thrown network error
+  response?: Response; // the retryable response (e.g. to read rate-limit headers)
 }
 
 export interface RetryOptions {
@@ -88,7 +89,7 @@ export async function fetchWithRetry(
     const jittered = backoff / 2 + random() * (backoff / 2);
     const asked = retryAfterMs(res, now());
     const delayMs = asked === null ? jittered : Math.max(jittered, Math.min(asked, maxRetryAfterMs));
-    onRetry?.({ attempt, delayMs, status: res?.status, error: res ? undefined : lastError });
+    onRetry?.({ attempt, delayMs, status: res?.status, error: res ? undefined : lastError, response: res });
     await sleep(delayMs);
   }
 

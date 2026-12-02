@@ -94,8 +94,8 @@ describe("loadOwnerDrawData", () => {
     ]);
     const res = await loadOwnerDrawData();
     expect(res).toMatchObject({ ok: false, status: 500 });
-    // A persistent 5xx is retried (5 tries) before giving up.
-    expect(fetchMock.mock.calls.filter((c) => String(c[0]).includes("portfolio-balances"))).toHaveLength(5);
+    // A persistent 5xx gets one patient retry (2 tries) — never rapid-fire (Rentvine support) before giving up.
+    expect(fetchMock.mock.calls.filter((c) => String(c[0]).includes("portfolio-balances"))).toHaveLength(2);
   });
 
   it("says so when Rentvine isn't configured", async () => {
