@@ -20,3 +20,6 @@ CREATE TABLE IF NOT EXISTS work_order_notes (
 CREATE INDEX IF NOT EXISTS work_order_notes_wo_idx ON work_order_notes (wo_id, created_at DESC);
 -- edited_at was added after the table first shipped; additive + idempotent.
 ALTER TABLE work_order_notes ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
+-- Rich-text notes (Maintenance): sanitized HTML; `body` keeps a plain-text copy.
+-- The app also adds this on first use (src/lib/work-order-notes-db.ts).
+ALTER TABLE work_order_notes ADD COLUMN IF NOT EXISTS body_html TEXT;

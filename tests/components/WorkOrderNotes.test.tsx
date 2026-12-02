@@ -4,6 +4,18 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkOrderNotes } from "@/app/(app)/work-orders/WorkOrderNotes";
 
+// The real Tiptap editor is tested in RichNoteEditor.test.tsx; here a textarea
+// stands in for it (contenteditable typing is unreliable in jsdom).
+vi.mock("@/components/RichNoteEditor", () => ({
+  default: ({ ariaLabel, initialHtml, onChange }: { ariaLabel: string; initialHtml?: string; onChange: (html: string, text: string) => void }) => (
+    <textarea
+      aria-label={ariaLabel}
+      defaultValue={(initialHtml ?? "").replace(/<[^>]+>/g, "")}
+      onChange={(e) => onChange(e.target.value ? `<p>${e.target.value}</p>` : "", e.target.value)}
+    />
+  ),
+}));
+
 const ok = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -11,11 +23,11 @@ beforeEach(() => {
   fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       const b = JSON.parse(String(init.body));
-      return ok({ note: { id: 8, body: b.body, authorName: "Paul Landman", authorEmail: "paul@pmi.com", createdAt: "2026-11-02T15:00:00.000Z", editedAt: null, emailedTo: Array.isArray(b.emailTo) ? b.emailTo.join(", ") : b.emailTo ?? null }, emailed: Boolean(b.emailTo) }, 201);
+      return ok({ note: { id: 8, body: b.body, bodyHtml: b.bodyHtml ?? null, authorName: "Paul Landman", authorEmail: "paul@pmi.com", createdAt: "2026-11-02T15:00:00.000Z", editedAt: null, emailedTo: Array.isArray(b.emailTo) ? b.emailTo.join(", ") : b.emailTo ?? null }, emailed: Boolean(b.emailTo) }, 201);
     }
     if (init?.method === "PATCH") {
       const b = JSON.parse(String(init.body));
-      return ok({ note: { id: b.id, body: b.body, authorName: "Paul Landman", authorEmail: "paul@pmi.com", createdAt: "2026-11-01T14:00:00.000Z", editedAt: "2026-11-02T16:00:00.000Z", emailedTo: null } });
+      return ok({ note: { id: b.id, body: b.body, bodyHtml: b.bodyHtml ?? null, authorName: "Paul Landman", authorEmail: "paul@pmi.com", createdAt: "2026-11-01T14:00:00.000Z", editedAt: "2026-11-02T16:00:00.000Z", emailedTo: null } });
     }
     if (init?.method === "DELETE") return ok({ ok: true });
     return ok({
@@ -54,7 +66,7 @@ describe("WorkOrderNotes", () => {
     await screen.findByText("Called the vendor");
     await user.type(screen.getByLabelText(/new note/i), "Owner approved");
     await user.click(screen.getByRole("button", { name: /^add note$/i }));
-    expect(posts()).toEqual([{ woId: "abc", body: "Owner approved" }]);
+    expect(posts()).toEqual([{ woId: "abc", body: "Owner approved", bodyHtml: "<p>Owner approved</p>" }]);
     expect(await screen.findByText("Owner approved")).toBeTruthy();
     expect(onAdded).toHaveBeenCalled();
   });
@@ -66,7 +78,7 @@ describe("WorkOrderNotes", () => {
     expect(screen.getByRole("button", { name: /email to/i })).toHaveTextContent("Jasper Jed Belen");
     await user.type(screen.getByLabelText(/new note/i), "Please call the vendor");
     await user.click(screen.getByRole("button", { name: /add note & email/i }));
-    expect(posts()).toEqual([{ woId: "abc", body: "Please call the vendor", emailTo: ["jasper@pmi.com"] }]);
+    expect(posts()).toEqual([{ woId: "abc", body: "Please call the vendor", bodyHtml: "<p>Please call the vendor</p>", emailTo: ["jasper@pmi.com"] }]);
     expect(await screen.findByText(/note added and emailed jasper@pmi.com/i)).toBeTruthy();
   });
 
@@ -82,7 +94,7 @@ describe("WorkOrderNotes", () => {
     expect(screen.getByRole("button", { name: /email to/i })).toHaveTextContent("2 people");
     await user.type(screen.getByLabelText(/new note/i), "FYI both");
     await user.click(screen.getByRole("button", { name: /add note & email/i }));
-    expect(posts()).toEqual([{ woId: "abc", body: "FYI both", emailTo: ["jasper@pmi.com", "paul@pmi.com"] }]);
+    expect(posts()).toEqual([{ woId: "abc", body: "FYI both", bodyHtml: "<p>FYI both</p>", emailTo: ["jasper@pmi.com", "paul@pmi.com"] }]);
     expect(await screen.findByText(/note added and emailed jasper@pmi.com, paul@pmi.com/i)).toBeTruthy();
   });
 
@@ -115,7 +127,7 @@ describe("WorkOrderNotes", () => {
     await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     const patches = fetchMock.mock.calls.filter((c) => c[1]?.method === "PATCH").map((c) => JSON.parse(String(c[1].body)));
-    expect(patches).toEqual([{ id: 7, body: "Vendor is booked for Tuesday" }]);
+    expect(patches).toEqual([{ id: 7, body: "Vendor is booked for Tuesday", bodyHtml: "<p>Vendor is booked for Tuesday</p>" }]);
     expect(await screen.findByText("Vendor is booked for Tuesday")).toBeTruthy();
     expect(screen.getByText((_, el) => el?.tagName === "P" && /· edited/.test(el.textContent ?? ""))).toBeTruthy();
     expect(onChanged).toHaveBeenCalled();
@@ -149,5 +161,19 @@ describe("WorkOrderNotes", () => {
     await screen.findByText("Called the vendor");
     expect(screen.queryByRole("button", { name: /^edit$/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /^delete$/i })).toBeNull();
+  });
+
+  it("shows a rich note's formatting, links and pictures", async () => {
+    fetchMock.mockImplementationOnce(async () =>
+      ok({
+        notes: [{ id: 9, body: "See quote", bodyHtml: '<p><strong>See</strong> <a href="https://x.com/q" target="_blank" rel="noopener noreferrer">quote</a></p><img src="https://s.co/a.jpg" alt="leak" />', authorName: "Paul Landman", authorEmail: "paul@pmi.com", createdAt: "2026-11-01T14:00:00.000Z", editedAt: null, emailedTo: null }],
+        staff: [], assigneeEmail: "", me: "paul@pmi.com", canModerate: false,
+      })
+    );
+    render(<WorkOrderNotes wo={wo} onClose={() => {}} />);
+    const link = await screen.findByRole("link", { name: "quote" });
+    expect(link.getAttribute("href")).toBe("https://x.com/q");
+    expect(screen.getByText("See").tagName).toBe("STRONG");
+    expect(screen.getByRole("img", { name: "leak" }).getAttribute("src")).toBe("https://s.co/a.jpg");
   });
 });

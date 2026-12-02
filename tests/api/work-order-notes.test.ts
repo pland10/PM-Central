@@ -61,7 +61,7 @@ describe("/api/work-orders/notes", () => {
   it("lists a work order's notes newest first, with the staff to email and the assignee's email", async () => {
     const body = await (await GET(new NextRequest(`${URL}?wo=abc`))).json();
     expect(body.notes).toEqual([
-      { id: 7, body: "Call the plumber", authorName: "Paul Landman", authorEmail: "paul@pmi.com", createdAt: "2026-11-02T14:00:00.000Z", editedAt: null, emailedTo: null },
+      { id: 7, body: "Call the plumber", bodyHtml: null, authorName: "Paul Landman", authorEmail: "paul@pmi.com", createdAt: "2026-11-02T14:00:00.000Z", editedAt: null, emailedTo: null },
     ]);
     expect(body.staff).toHaveLength(2);
     expect(body.assigneeEmail).toBe("jasper@pmi.com");
@@ -73,7 +73,7 @@ describe("/api/work-orders/notes", () => {
     const res = await post({ woId: "abc", body: " Call the plumber " });
     expect(res.status).toBe(201);
     const insert = queryRaw.mock.calls.find((c) => /INSERT INTO work_order_notes/.test(sqlOf(c[0])))![0] as { values: unknown[] };
-    expect(insert.values).toEqual(["abc", "100480", "Call the plumber", "paul@pmi.com", "Paul Landman"]);
+    expect(insert.values).toEqual(["abc", "100480", "Call the plumber", "paul@pmi.com", "Paul Landman", null]);
     expect(sendEmail).not.toHaveBeenCalled();
     expect((await res.json()).emailed).toBe(false);
   });
@@ -148,6 +148,55 @@ describe("/api/work-orders/notes", () => {
     expect((await post({ woId: "nope", body: "hi" })).status).toBe(404);
   });
 
+  describe("rich text (bodyHtml)", () => {
+    it("saves cleaned HTML plus a plain-text copy for previews", async () => {
+      queryRaw.mockImplementation(
+        routeQueries([
+          [/FROM work_orders WHERE source_id/, [WO]],
+          [/INSERT INTO work_order_notes/, [{ id: 8, created_at: new Date("2026-11-02T14:00:00Z") }]],
+        ]) as never
+      );
+      const res = await post({ woId: "abc", body: "ignored", bodyHtml: '<p>See <a href="https://x.com">quote</a><script>bad()</script></p><img src="https://s.co/a.jpg">' });
+      expect(res.status).toBe(201);
+      const insert = queryRaw.mock.calls.find((c) => /INSERT INTO work_order_notes/.test(sqlOf(c[0])))![0] as { values: unknown[] };
+      expect(insert.values[2]).toBe("See quote\n[picture]");
+      expect(insert.values[5]).toBe('<p>See <a href="https://x.com" target="_blank" rel="noopener noreferrer">quote</a></p><img src="https://s.co/a.jpg" />');
+      const { note } = await res.json();
+      expect(note.bodyHtml).toContain('href="https://x.com"');
+    });
+
+    it("rejects rich text that cleans down to nothing", async () => {
+      expect((await post({ woId: "abc", bodyHtml: "<p><script>x()</script></p>" })).status).toBe(400);
+    });
+
+    it("emails the formatted note", async () => {
+      queryRaw.mockImplementation(
+        routeQueries([
+          [/FROM work_orders WHERE source_id/, [WO]],
+          [/INSERT INTO work_order_notes/, [{ id: 8, created_at: new Date("2026-11-02T14:00:00Z") }]],
+        ]) as never
+      );
+      await post({ woId: "abc", bodyHtml: "<p><strong>Urgent</strong></p>", emailTo: ["jasper@pmi.com"] });
+      const html = vi.mocked(sendEmail).mock.calls[0][0].html as string;
+      expect(html).toContain("<strong>Urgent</strong>");
+    });
+
+    it("edits a rich note", async () => {
+      queryRaw.mockImplementation(routeQueries([
+        [/SELECT author_email FROM work_order_notes WHERE id/, [{ author_email: "paul@pmi.com" }]],
+        [/UPDATE work_order_notes SET body/, [{
+          id: 7, body: "New", body_html: "<p><em>New</em></p>", author_name: "Paul Landman", author_email: "paul@pmi.com",
+          created_at: new Date("2026-11-02T14:00:00Z"), edited_at: new Date("2026-11-02T15:00:00Z"), emailed_to: null,
+        }]],
+      ]) as never);
+      const res = await patch({ id: 7, bodyHtml: '<p><em>New</em></p><p onclick="x">' });
+      expect(res.status).toBe(200);
+      const upd = queryRaw.mock.calls.find((c) => /UPDATE work_order_notes SET body/.test(sqlOf(c[0])))![0] as { values: unknown[] };
+      expect(upd.values).toEqual(["New", "<p><em>New</em></p><p></p>", 7]);
+      expect((await res.json()).note.bodyHtml).toBe("<p><em>New</em></p>");
+    });
+  });
+
   describe("PATCH (edit)", () => {
     const authorRow = [{ author_email: "paul@pmi.com" }];
     const updatedRow = [{
@@ -163,7 +212,7 @@ describe("/api/work-orders/notes", () => {
       const res = await patch({ id: 7, body: " Edited text " });
       expect(res.status).toBe(200);
       const upd = queryRaw.mock.calls.find((c) => /UPDATE work_order_notes SET body/.test(sqlOf(c[0])))![0] as { values: unknown[] };
-      expect(upd.values).toEqual(["Edited text", 7]);
+      expect(upd.values).toEqual(["Edited text", null, 7]);
       expect((await res.json()).note).toMatchObject({ id: 7, body: "Edited text", editedAt: "2026-11-02T15:00:00.000Z" });
     });
 
