@@ -66,8 +66,11 @@ export default function RichNoteEditor({
         const src = await uploadPicture(f);
         const ed = editorRef.current;
         if (!ed) continue;
-        const chain = ed.chain().focus();
-        (at !== undefined ? chain.insertContentAt(at, { type: "image", attrs: { src, alt: f.name } }) : chain.setImage({ src, alt: f.name })).run();
+        // Never replace what's selected: a selected picture (a note that starts
+        // with one opens with it selected) gets the new one added after it.
+        const sel = ed.state.selection;
+        const pos = at ?? (sel.empty ? sel.from : sel.to);
+        ed.chain().focus().insertContentAt(pos, { type: "image", attrs: { src, alt: f.name } }).run();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Couldn't upload the picture.");
       } finally {
