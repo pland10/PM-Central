@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchSecurityDeposits, isRentvineConfigured } from "@/lib/security-deposits";
+import { REPORT_RETRY } from "@/lib/rentvine-reports";
 
 type Data = Record<string, string>;
 const dataRow = (d: Data) => ({ rowTypeID: 3, data: d });
@@ -32,6 +33,7 @@ function mockReport(payload: unknown, status = 200) {
 }
 
 beforeEach(() => {
+  REPORT_RETRY.sleep = async () => {}; // shared live-report retry: skip the real wait
   vi.stubEnv("RENTVINE_API_KEY", "key");
   vi.stubEnv("RENTVINE_API_SECRET", "secret");
   vi.stubEnv("RENTVINE_BASE_URL", "https://acct.rentvine.com/api/manager/");

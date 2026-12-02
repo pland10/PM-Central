@@ -44,6 +44,7 @@ locally.)
 | `SUPABASE_SERVICE_KEY` | Inspection photos (Storage) + listing users | same project's **secret** key `sb_secret_…` (server-only) |
 | `RENTVINE_BASE_URL` | Balance sync | `https://pmilighthouse.rentvine.com/api/manager` |
 | `RENTVINE_API_KEY` / `RENTVINE_API_SECRET` | Balance sync (Basic auth) | server/CLI only |
+| `RENTVINE_REPORTS_API_KEY` / `RENTVINE_REPORTS_API_SECRET` | Optional separate key for the live reports (Owner Draws, Accounting, Security Deposits) so they don't share the syncs' rate limit | server only; used only when both are set |
 | `PMS_PROVIDER` | Balance-sync source | `rentvine` (default) |
 
 Search and Invoicing read Neon via Prisma (`DATABASE_URL`) — no Supabase vars.
