@@ -44,4 +44,18 @@ describe("RichNoteEditor", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalled());
     expect(onChange.mock.calls.at(-1)![0]).toContain('href="https://rentvine.com/wo/1"');
   });
+
+  it("adds a picture after an existing one instead of replacing it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 201, json: async () => ({ url: "https://s.co/notes/b.png" }) })));
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<RichNoteEditor ariaLabel="Edit note" initialHtml='<img src="https://s.co/notes/a.png" alt="first">' onChange={onChange} />);
+    await screen.findByRole("img", { name: "first" });
+    await user.upload(screen.getByLabelText(/choose picture/i), new File([new Uint8Array(10)], "b.png", { type: "image/png" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const html = onChange.mock.calls.at(-1)![0] as string;
+    expect(html).toContain("https://s.co/notes/a.png");
+    expect(html).toContain("https://s.co/notes/b.png");
+    expect(html.indexOf("a.png")).toBeLessThan(html.indexOf("b.png"));
+  });
 });
