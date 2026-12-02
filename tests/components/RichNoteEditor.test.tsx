@@ -1,0 +1,47 @@
+// @vitest-environment jsdom
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import RichNoteEditor from "@/components/RichNoteEditor";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("RichNoteEditor", () => {
+  it("loads existing HTML and has the formatting toolbar", async () => {
+    render(<RichNoteEditor ariaLabel="New note" initialHtml="<p>Hello <strong>there</strong></p>" onChange={() => {}} />);
+    expect(await screen.findByText("there")).toBeTruthy();
+    for (const name of [/bold/i, /italic/i, /underline/i, /bulleted list/i, /numbered list/i, /link/i, /picture/i]) {
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    }
+  });
+
+  it("uploads a picked picture and inserts it", async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 201, json: async () => ({ url: "https://s.co/notes/a.png" }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<RichNoteEditor ariaLabel="New note" onChange={onChange} />);
+    await user.upload(screen.getByLabelText(/choose picture/i), new File([new Uint8Array(10)], "a.png", { type: "image/png" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/work-orders/notes/images");
+    expect((init.body as FormData).get("image")).toBeInstanceOf(File);
+    const [html] = onChange.mock.calls.at(-1)!;
+    expect(html).toContain('src="https://s.co/notes/a.png"');
+  });
+
+  it("adds https:// to a link typed without it", async () => {
+    vi.spyOn(window, "prompt").mockReturnValue("rentvine.com/wo/1");
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<RichNoteEditor ariaLabel="New note" initialHtml="<p>link</p>" onChange={onChange} />);
+    await screen.findByText("link");
+    await user.click(screen.getByRole("button", { name: /link/i }));
+    // With no selection the URL is inserted as its own link text.
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange.mock.calls.at(-1)![0]).toContain('href="https://rentvine.com/wo/1"');
+  });
+});
