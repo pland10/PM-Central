@@ -34,3 +34,18 @@ describe("never-reimbursable categories", () => {
     expect(await run({ categoryOverride: "Payroll", reimbursable: "yes" })).toEqual({ categoryOverride: "Payroll", reimbursable: "yes" });
   });
 });
+
+describe("Rent category", () => {
+  it("picking Rent sets Reimbursable = Yes (any capitalization)", async () => {
+    expect(await run({ categoryOverride: "Rent" })).toEqual({ categoryOverride: "Rent", reimbursable: "yes" });
+    expect(await run({ categoryOverride: "rent" })).toEqual({ categoryOverride: "rent", reimbursable: "yes" });
+  });
+
+  it("an explicit Reimbursable in the same save still wins", async () => {
+    expect(await run({ categoryOverride: "Rent", reimbursable: "no" })).toEqual({ categoryOverride: "Rent", reimbursable: "no" });
+  });
+
+  it("only the Rent category — not one that merely contains the word", async () => {
+    expect(await run({ categoryOverride: "Rent Ready Cleaning" })).toEqual({ categoryOverride: "Rent Ready Cleaning" });
+  });
+});

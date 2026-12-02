@@ -136,3 +136,9 @@ CREATE TABLE IF NOT EXISTS transaction_splits (
     updated_at           TIMESTAMPTZ DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS transaction_splits_txn_idx ON transaction_splits (transaction_id, line_no);
+
+-- Rent deposit notice (Bank Transactions -> category Rent): when the one
+-- "Rent was deposited for ..." note + email went out, so it is sent once per
+-- transaction. Also added on first use by src/lib/rent-deposit-db.ts. The
+-- recipients live in app_settings under key rent_deposit_recipients.
+ALTER TABLE plaid_transactions ADD COLUMN IF NOT EXISTS rent_notice_at TIMESTAMPTZ;

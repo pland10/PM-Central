@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { resolveCategoryForSave, isNeverReimbursable } from "@/lib/transaction-categories-db";
+import { isRentCategory } from "@/lib/rent-deposit";
 import { unitBelongsToProperty } from "@/lib/rentvine-units";
 import type { AnnotationPatch } from "@/lib/transactions-view";
 import { getAccess } from "@/lib/access/access";
@@ -29,6 +30,9 @@ export async function checkAnnotationPatch(
     // sent in the same save wins, and later edits stick until the category
     // changes again.
     if (patch.reimbursable === undefined && (await isNeverReimbursable(decision.name))) patch.reimbursable = "no";
+    // Rent (a deposit to pass on) is the opposite: picking it sets Yes, with the
+    // same "a Reimbursable sent in the same save wins" rule.
+    if (patch.reimbursable === undefined && isRentCategory(decision.name)) patch.reimbursable = "yes";
   }
 
   if (patch.propertyId !== undefined && patch.unitId === undefined) patch.unitId = null;

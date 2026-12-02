@@ -140,6 +140,34 @@ describe("TransactionsTable", () => {
     release();
   });
 
+  it("picking Rent flips Reimbursable to Yes instantly", async () => {
+    let release!: () => void;
+    fetchMock.mockImplementationOnce(
+      () => new Promise((r) => (release = () => r({ ok: true, json: async () => ({ ok: true, patch: { categoryOverride: "Rent", reimbursable: "yes" }, rentNote: null }) })))
+    );
+    const { user } = setup();
+    await user.type(screen.getByLabelText("category-t1"), "rent");
+    await user.tab();
+    expect(screen.getByLabelText("reimbursable-t1")).toHaveValue("yes"); // before the server answers
+    release();
+  });
+
+  it("shows the Rent deposit note the server added in the Notes column", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        patch: { categoryOverride: "Rent", reimbursable: "yes" },
+        rentNote: { id: 9, body: "Rent was deposited for 1 Main St ($2,500.00).", authorName: "PM Central", authorEmail: "", createdAt: "2026-12-02T00:00:00Z", editedAt: null, emailedTo: "jr@pmi.com" },
+      }),
+    });
+    const { user } = setup();
+    await user.type(screen.getByLabelText("category-t1"), "Rent");
+    await user.tab();
+    await waitFor(() => expect(screen.getByLabelText("notes-t1")).toHaveTextContent("1 note"));
+    expect(screen.getByText("Rent was deposited for 1 Main St ($2,500.00).")).toBeInTheDocument();
+  });
+
   it("rolls back the optimistic edit when the save fails", async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ error: "nope" }) });
     const { user } = setup();

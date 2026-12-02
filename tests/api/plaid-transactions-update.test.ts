@@ -17,12 +17,14 @@ vi.mock("@/lib/qb-exempt-db", async (orig) => ({ ...(await orig<object>()), getQ
 vi.mock("@/config/features", () => ({ isFeatureEnabled: vi.fn(() => true) }));
 vi.mock("@/lib/auth/supabase-server", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/transaction-categories-db", () => ({ resolveCategoryForSave: vi.fn(), isNeverReimbursable: vi.fn(async () => false) }));
+vi.mock("@/lib/rent-deposit-notice", () => ({ sendRentNotice: vi.fn(async () => null) }));
 
 import { prisma } from "@/lib/prisma";
 import { isFeatureEnabled } from "@/config/features";
 import { resolveCategoryForSave } from "@/lib/transaction-categories-db";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { PATCH } from "@/app/api/plaid/transactions/[transactionId]/route";
+import { sendRentNotice } from "@/lib/rent-deposit-notice";
 
 const executeRaw = vi.mocked(prisma.$executeRaw);
 
@@ -189,6 +191,35 @@ describe("PATCH /api/plaid/transactions/:id", () => {
       const sql = executeRaw.mock.calls.map((c) => sqlOf(c[0])).find((s) => /archived = false/.test(s))!;
       expect(sql).toMatch(/archived_at = NULL/);
       expect(sql).not.toMatch(/recorded_quickbooks = true/);
+    });
+  });
+
+  describe("Rent deposit notice", () => {
+    it("checks for the Rent notice when the category or property changes, and returns the note it added", async () => {
+      const note = { id: 9, body: "Rent was deposited for 1 Main St ($2,500.00).", authorName: "PM Central", authorEmail: "", createdAt: "x", editedAt: null, emailedTo: "jr@pmi.com" };
+      vi.mocked(sendRentNotice).mockResolvedValueOnce(note);
+      vi.mocked(resolveCategoryForSave).mockResolvedValue({ name: "Rent", isNew: false } as never);
+      const res = await patch({ categoryOverride: "Rent" });
+      expect(res.status).toBe(200);
+      expect(sendRentNotice).toHaveBeenCalledWith("txn_1", "https://pmilighthouse.app", expect.anything());
+      expect((await res.json()).rentNote).toEqual(note);
+
+      vi.mocked(prisma.property.findFirst).mockResolvedValue({ id: "p1" } as never);
+      await patch({ propertyId: "pmi:property:1" });
+      expect(sendRentNotice).toHaveBeenCalledTimes(2);
+    });
+
+    it("doesn't check on other edits", async () => {
+      await patch({ recordedQuickbooks: true });
+      expect(sendRentNotice).not.toHaveBeenCalled();
+    });
+
+    it("a failed notice never fails the save", async () => {
+      vi.mocked(sendRentNotice).mockRejectedValueOnce(new Error("smtp down"));
+      vi.mocked(resolveCategoryForSave).mockResolvedValue({ name: "Rent", isNew: false } as never);
+      const res = await patch({ categoryOverride: "Rent" });
+      expect(res.status).toBe(200);
+      expect((await res.json()).rentNote).toBeNull();
     });
   });
 });
