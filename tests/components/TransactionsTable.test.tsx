@@ -114,6 +114,17 @@ describe("TransactionsTable", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ categoryOverride: "Supplies" });
   });
 
+  it("a Never reimbursable category flips Reimbursable to No (the server says so)", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ ok: true, patch: { categoryOverride: "Payroll", reimbursable: "no" } }),
+    });
+    const { user } = setup();
+    await user.type(screen.getByLabelText("category-t1"), "Payroll");
+    await user.tab();
+    await waitFor(() => expect(screen.getByLabelText("reimbursable-t1")).toHaveValue("no"));
+  });
+
   it("rolls back the optimistic edit when the save fails", async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ error: "nope" }) });
     const { user } = setup();

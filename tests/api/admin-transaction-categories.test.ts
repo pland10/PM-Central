@@ -45,9 +45,9 @@ describe("/api/admin/transaction-categories", () => {
     const body = await (await GET()).json();
     expect(body.open).toBe(true);
     expect(body.categories).toEqual([
-      { name: "Payroll", count: 10 },
-      { name: "pay roll", count: 2 },
-      { name: "Unused", count: 0 },
+      { name: "Payroll", count: 10, neverReimbursable: false },
+      { name: "pay roll", count: 2, neverReimbursable: false },
+      { name: "Unused", count: 0, neverReimbursable: false },
     ]);
   });
 
@@ -61,6 +61,19 @@ describe("/api/admin/transaction-categories", () => {
     expect((await PATCH(req("PATCH", { open: false }))).status).toBe(200);
     const upd = writes(/transaction_category_settings/).at(-1)!;
     expect((upd[0] as { values: unknown[] }).values).toContain(false);
+  });
+
+  it("flags a category never reimbursable and fills No on its blank rows", async () => {
+    executeRaw.mockResolvedValue(2 as never);
+    const res = await PATCH(req("PATCH", { name: "Payroll", neverReimbursable: true }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, name: "Payroll", neverReimbursable: true, filled: expect.any(Number) });
+    expect(writes(/never_reimbursable = /)).toHaveLength(1);
+    expect(writes(/UPDATE plaid_transactions SET reimbursable = 'no'/)).toHaveLength(1);
+  });
+
+  it("rejects a flag change without a category name", async () => {
+    expect((await PATCH(req("PATCH", { neverReimbursable: true }))).status).toBe(400);
   });
 
   it("merges one category into another: moves its transactions and removes it", async () => {

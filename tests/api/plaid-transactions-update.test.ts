@@ -16,7 +16,7 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/qb-exempt-db", async (orig) => ({ ...(await orig<object>()), getQbExemptAccounts: vi.fn(async () => ["Trust", "Escrow - Standard"]) }));
 vi.mock("@/config/features", () => ({ isFeatureEnabled: vi.fn(() => true) }));
 vi.mock("@/lib/auth/supabase-server", () => ({ getCurrentUser: vi.fn() }));
-vi.mock("@/lib/transaction-categories-db", () => ({ resolveCategoryForSave: vi.fn() }));
+vi.mock("@/lib/transaction-categories-db", () => ({ resolveCategoryForSave: vi.fn(), isNeverReimbursable: vi.fn(async () => false) }));
 
 import { prisma } from "@/lib/prisma";
 import { isFeatureEnabled } from "@/config/features";

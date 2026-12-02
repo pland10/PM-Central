@@ -70,4 +70,18 @@ describe("TransactionCategoriesManager", () => {
     expect(url).toBe("/api/admin/transaction-categories");
     expect(JSON.parse(init.body)).toEqual({ open: false });
   });
+
+  it("flags a category Never reimbursable and says how many blank rows it filled", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, filled: 7 }) });
+    const user = userEvent.setup();
+    render(<TransactionCategoriesManager initialCategories={categories} initialOpen />);
+    const box = screen.getByLabelText(`Never reimbursable: ${categories[0].name}`);
+    await user.click(box);
+    const [url, init] = fetchMock.mock.calls.at(-1)!;
+    expect(url).toBe("/api/admin/transaction-categories");
+    expect(JSON.parse(init.body)).toEqual({ name: categories[0].name, neverReimbursable: true });
+    expect(box).toBeChecked();
+    expect(await screen.findByText(/set 7 existing rows to No/i)).toBeInTheDocument();
+  });
 });
+

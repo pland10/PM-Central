@@ -7,6 +7,7 @@ import {
   isCategoryListOpen,
   listCategoryUsage,
   setCategoryListOpen,
+  setNeverReimbursable,
 } from "@/lib/transaction-categories-db";
 import { apiGuard } from "@/lib/access/access";
 
@@ -46,13 +47,26 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// Open or lock the list: { open: boolean }.
+// Open or lock the list: { open: boolean }. Or flag one category
+// "Never reimbursable": { name, neverReimbursable: boolean } — flagging also
+// fills No on its existing rows that are still blank (returns how many).
 export async function PATCH(req: NextRequest) {
   const noAccess = await apiGuard(["admin", "edit"]);
   if (noAccess) return noAccess;
   const gate = await requireAdminUser();
   if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });
-  const open = (await req.json().catch(() => null))?.open;
+  const body = await req.json().catch(() => null);
+  if (typeof body?.neverReimbursable === "boolean") {
+    const name = normalizeCategoryName(body.name);
+    if (!name) return NextResponse.json({ error: "Missing category." }, { status: 400 });
+    try {
+      const filled = await setNeverReimbursable(name, body.neverReimbursable);
+      return NextResponse.json({ ok: true, name, neverReimbursable: body.neverReimbursable, filled });
+    } catch (e) {
+      return fail(e);
+    }
+  }
+  const open = body?.open;
   if (typeof open !== "boolean") return NextResponse.json({ error: "Send open: true|false." }, { status: 400 });
   try {
     await setCategoryListOpen(open);

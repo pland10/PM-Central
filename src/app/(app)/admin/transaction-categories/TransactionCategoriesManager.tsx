@@ -21,6 +21,7 @@ export function TransactionCategoriesManager({
   const [newName, setNewName] = useState("");
   const [mergeTo, setMergeTo] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   // name → the other look-alikes it may duplicate.
   const lookAlikes = useMemo(() => {
@@ -41,6 +42,26 @@ export function TransactionCategoriesManager({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed");
       return false;
+    }
+  }
+
+  // "Never reimbursable": picking this category on a transaction sets
+  // Reimbursable to No. Flagging also fills No on its rows that are still blank.
+  async function toggleNever(name: string, on: boolean) {
+    setNotice("");
+    try {
+      const res = await fetch(API, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, neverReimbursable: on }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || `Failed (${res.status})`);
+      setError("");
+      setCategories((prev) => prev.map((c) => (c.name === name ? { ...c, neverReimbursable: on } : c)));
+      if (on) setNotice(`“${name}” is now never reimbursable — set ${d.filled ?? 0} existing rows to No (blank ones only).`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed");
     }
   }
 
@@ -108,6 +129,7 @@ export function TransactionCategoriesManager({
       </form>
 
       {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
+      {notice && <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">{notice}</p>}
 
       {categories.length === 0 ? (
         <p className="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
@@ -120,6 +142,7 @@ export function TransactionCategoriesManager({
               <tr>
                 <th className="px-3 py-2">Category</th>
                 <th className="px-3 py-2 text-right">Transactions</th>
+                <th className="px-3 py-2" title="Picking this category sets Reimbursable to No">Never reimbursable</th>
                 <th className="px-3 py-2">Merge into</th>
                 <th className="px-3 py-2" />
               </tr>
@@ -136,6 +159,15 @@ export function TransactionCategoriesManager({
                       )}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">{c.count}</td>
+                    <td className="px-3 py-2 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label={`Never reimbursable: ${c.name}`}
+                        checked={!!c.neverReimbursable}
+                        onChange={(e) => toggleNever(c.name, e.target.checked)}
+                        className="h-4 w-4 accent-brand-500"
+                      />
+                    </td>
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-1.5">
                         <select
