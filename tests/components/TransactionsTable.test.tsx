@@ -125,6 +125,21 @@ describe("TransactionsTable", () => {
     await waitFor(() => expect(screen.getByLabelText("reimbursable-t1")).toHaveValue("no"));
   });
 
+  it("flips Reimbursable to No instantly for a known Never reimbursable category (no waiting on the server)", async () => {
+    let release!: () => void;
+    fetchMock.mockImplementationOnce(
+      () => new Promise((r) => (release = () => r({ ok: true, json: async () => ({ ok: true, patch: { categoryOverride: "Payroll", reimbursable: "no" } }) })))
+    );
+    const user = userEvent.setup();
+    render(
+      <TransactionsTable initialRows={rows} accounts={["American Express", "The Home Depot"]} neverReimbursableCategories={["Payroll"]} />
+    );
+    await user.type(screen.getByLabelText("category-t1"), "payroll");
+    await user.tab();
+    expect(screen.getByLabelText("reimbursable-t1")).toHaveValue("no"); // before the server answers
+    release();
+  });
+
   it("rolls back the optimistic edit when the save fails", async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ error: "nope" }) });
     const { user } = setup();

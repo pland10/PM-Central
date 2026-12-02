@@ -4,7 +4,7 @@ import { isPlaidConfigured } from "@/lib/plaid";
 import { fetchPlaidTransactions } from "@/lib/plaid-db";
 import { getQbExemptAccounts } from "@/lib/qb-exempt-db";
 import { listHideRulesSafe } from "@/lib/transaction-filters-db";
-import { listCategoryNamesSafe } from "@/lib/transaction-categories-db";
+import { listCategoryNamesSafe, listNeverReimbursableSafe } from "@/lib/transaction-categories-db";
 import { buildPropertyChoices, listPropertyOptions, type PropertyOption } from "@/lib/property-options";
 import { listActiveUnits } from "@/lib/rentvine-units";
 import { prisma } from "@/lib/prisma";
@@ -104,6 +104,7 @@ export default async function AccountingPage() {
             initialRows={rowsWithBills}
             accounts={accounts}
             qbExemptAccounts={await getQbExemptAccounts()}
+            neverReimbursableCategories={await listNeverReimbursableSafe()}
             capped={capped}
             hiddenCount={hiddenCount}
             canManageFilters={(await getAccess()).can("admin", "edit")}
