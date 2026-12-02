@@ -16,7 +16,7 @@
 // Needs RENTVINE_API_KEY / RENTVINE_API_SECRET (+ RENTVINE_BASE_URL or
 // RENTVINE_SUBDOMAIN).
 
-import { fetchWithRetry, type RetryOptions } from "@/lib/http-retry";
+import { REPORT_RETRY, fetchReport, reportsConfigured } from "@/lib/rentvine-reports";
 import { parsePayables, parsePortfolioBalances, type DrawBill, type DrawPortfolio, type ReportRow } from "@/lib/owner-draws";
 
 export type OwnerDrawData =
@@ -70,18 +70,13 @@ class ReportError extends Error {
   }
 }
 
-// 5 tries, 1s → 2s → 4s → 8s apart (or longer if Retry-After says so). Fits the
-// page's 60s budget with both reports run in turn. Exported so tests skip the wait.
-export const reportRetry: RetryOptions = { attempts: 5, baseDelayMs: 1000, maxDelayMs: 10000, maxRetryAfterMs: 15000 };
+// Retry policy is shared by every live report (src/lib/rentvine-reports.ts):
+// one retry after a long wait, never rapid-fire. Re-exported for tests.
+export const reportRetry = REPORT_RETRY;
 
 async function runReport(route: string, displayColumns: string[], filters: Record<string, unknown>[]): Promise<ReportRow[]> {
-  const auth = Buffer.from(`${process.env.RENTVINE_API_KEY || ""}:${process.env.RENTVINE_API_SECRET || ""}`).toString("base64");
   const json = encodeURIComponent(JSON.stringify({ displayColumns, filters }));
-  const res = await fetchWithRetry(
-    `${baseUrl()}/reports/${route}?exportTypeID=1&json=${json}`,
-    { headers: { Accept: "application/json", Authorization: `Basic ${auth}` }, cache: "no-store" },
-    reportRetry
-  );
+  const res = await fetchReport(`${baseUrl()}/reports/${route}?exportTypeID=1&json=${json}`);
   if (!res.ok) throw new ReportError(`Rentvine ${route} report failed (HTTP ${res.status}).`, res.status);
   const payload = (await res.json()) as { rows?: ReportRow[] };
   return Array.isArray(payload.rows) ? payload.rows : [];
@@ -91,7 +86,7 @@ const BUSY = "Rentvine is busy right now (too many requests). Wait a minute and 
 
 // Every portfolio (or just `portfolioId`) with its unpaid bills.
 export async function loadOwnerDrawData(portfolioId?: string, opts: { fresh?: boolean } = {}): Promise<OwnerDrawData> {
-  if (!process.env.RENTVINE_API_KEY || !process.env.RENTVINE_API_SECRET) {
+  if (!reportsConfigured()) {
     return { ok: false, status: 503, error: "Rentvine isn't configured — set RENTVINE_API_KEY / RENTVINE_API_SECRET." };
   }
   const key = portfolioId || "*";

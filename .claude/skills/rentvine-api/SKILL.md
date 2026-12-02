@@ -98,21 +98,30 @@ leadsimple-search Rentvine steps (401) until that repo got its own key. The
 `Lead Simple` key is probably LeadSimple's own Rentvine integration — don't
 regenerate it. "New API Secret" regenerates the secret only; the key id stays.
 Before regenerating any secret, list every repo/env that holds it. The Rentvine
-**MCP connector** uses separate auth — unaffected by any of these.
+**MCP connector** uses separate auth — unaffected by any of these. Optional
+`RENTVINE_REPORTS_API_KEY` / `RENTVINE_REPORTS_API_SECRET` (a separate key just
+for the app's live reports) — see Rate limits.
 
 ## Rate limits (HTTP 429)
-Rentvine rate-limits `/reports/*` hard. On 2026-11-26 Owner Draws got 429 on
-`portfolio-balances` even with no sync running and a 4-try retry of a few
-seconds, so the limit lasts longer than that. The limits aren't documented
-(we've asked Rentvine). What the app does now (`src/lib/owner-draws-rentvine.ts`,
-`src/lib/http-retry.ts`):
+From Rentvine support (Dec 2026):
+- **Tiered limits:** 120 requests/min overall; heavier resources (reports) have
+  tiers of **60/min**. Limits can't be raised per account.
+- A 429 response carries a **header naming the tier** that was hit (exact name
+  not yet confirmed — the app logs every rate-limit-ish header on each 429:
+  search Vercel logs for `[rentvine] HTTP 429`, then record the name here).
+- **Quick repeated retries keep you blocked longer** — wait for the window.
+- A **separate API key** for reports keeps them off the syncs' budget.
+- Other keys / integrations (Settings → Users, Roles & API) may share usage.
+
+What the app does (`src/lib/rentvine-reports.ts` — use it for every LIVE report):
 - run report calls **one at a time**, never `Promise.all` them;
-- retry 429/5xx with a longer backoff and honour `Retry-After`;
-- cache good live-report results for a few minutes (`fresh: true` to skip);
-  when Rentvine still fails, show the last good figures flagged stale, but
-  never freeze stale figures into an approval/snapshot.
-Use the same pattern for any new live-report page. Update this section once
-Rentvine replies with the real limits.
+- on 429/5xx, **one** retry after a long wait (Retry-After if sent, else
+  ~10–20s, capped at 25s — pages allow 60s), logging the rate-limit headers;
+- reports use `RENTVINE_REPORTS_API_KEY` / `_SECRET` when both are set, else
+  the main key;
+- cache good results for a few minutes (`fresh: true` to skip); when Rentvine
+  still fails, show the last good figures flagged stale, but never freeze stale
+  figures into an approval/snapshot.
 
 ## Discovering an unknown endpoint (probe-and-log)
 Guessing a path and silently falling back is how the renewal fix failed once.

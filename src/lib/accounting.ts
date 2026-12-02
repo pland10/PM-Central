@@ -14,7 +14,7 @@
 // RENTVINE_SUBDOMAIN) on the service — the same creds the other Rentvine
 // report pages use.
 
-import { fetchWithRetry, type RetryOptions } from "@/lib/http-retry";
+import { REPORT_RETRY, fetchReport, reportsConfigured } from "@/lib/rentvine-reports";
 
 // PMI Lighthouse's live bank accounts (the inactive "DO NOT USE" 156/157 are
 // excluded). Ids are Rentvine bankAccountIDs; override the set later if the
@@ -61,7 +61,7 @@ type ReportRow = { rowTypeID?: number; data?: Record<string, unknown> };
 type ReportFilter = Record<string, unknown>;
 
 export function isRentvineConfigured(): boolean {
-  return Boolean((process.env.RENTVINE_API_KEY || "") && (process.env.RENTVINE_API_SECRET || ""));
+  return reportsConfigured();
 }
 
 function baseUrl(): string {
@@ -95,7 +95,7 @@ function today(): string {
 // Accounting page runs a few at once), and blips with 5xx now and then; retry
 // those with backoff instead of failing the panel. Exported so tests can skip
 // the real wait.
-export const reportRetry: RetryOptions = {};
+export const reportRetry = REPORT_RETRY; // shared live-report policy (src/lib/rentvine-reports.ts)
 
 // Run one Rentvine report and return its data rows (rowTypeID 3; 4 = totals).
 // Throws { status } on an HTTP/transport error so callers can map to ok:false.
@@ -103,17 +103,9 @@ async function runReport(
   route: string,
   body: { displayColumns: string[]; orderBys?: string[]; filters: ReportFilter[] }
 ): Promise<ReportRow[]> {
-  const auth = Buffer.from(
-    `${process.env.RENTVINE_API_KEY || ""}:${process.env.RENTVINE_API_SECRET || ""}`
-  ).toString("base64");
   const json = encodeURIComponent(JSON.stringify(body));
   const url = `${baseUrl()}/reports/${route}?exportTypeID=1&json=${json}`;
-
-  const res = await fetchWithRetry(
-    url,
-    { headers: { Accept: "application/json", Authorization: `Basic ${auth}` }, cache: "no-store" },
-    reportRetry
-  );
+  const res = await fetchReport(url);
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     const err = new Error(`Rentvine report ${route} failed (HTTP ${res.status}). ${text.slice(0, 200)}`);
