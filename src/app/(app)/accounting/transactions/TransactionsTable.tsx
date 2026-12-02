@@ -17,6 +17,7 @@ import { Combobox } from "@/components/Combobox";
 import { expandSplitRows, parseRowId, rowIdOf } from "@/lib/transaction-splits";
 import { AI_MAX_PER_REQUEST, suggestCategories, type CategoryHistoryEntry } from "@/lib/category-suggest";
 import { SplitEditor, type EditorLine } from "./SplitEditor";
+import { isQbExempt, qbDone } from "@/lib/qb-exempt";
 
 // The Transactions tab table: a summary bar, then every card/bank transaction
 // in a sortable/filterable DataTable with the hand-entered columns editable
@@ -27,11 +28,13 @@ import { SplitEditor, type EditorLine } from "./SplitEditor";
 // (Plaid's own category column was dropped as unhelpful; the `category` field is
 // still synced and kept in the DB for possible later use.)
 
-// Archive eligibility (mirrors the API guard): a row can be filed away once it's
-// in QuickBooks AND either also in Rentvine or marked not reimbursable — the
-// not-reimbursable items are the ones that never go to Rentvine. (Pending /
-// already-archived are handled separately by each caller.)
-const archivable = (r: TxnRow) => r.recordedQuickbooks && (r.recordedRentvine || r.reimbursable === "no");
+// Archive eligibility (mirrors the API guard): a row can be filed away once
+// QuickBooks is done — ticked, or a trust account (never goes into QuickBooks,
+// src/lib/qb-exempt.ts) — AND it's either also in Rentvine or marked not
+// reimbursable (those never go to Rentvine). (Pending / already-archived are
+// handled separately by each caller.)
+const archivableWith = (exempt: string[]) => (r: TxnRow) =>
+  qbDone(r, exempt) && (r.recordedRentvine || r.reimbursable === "no");
 
 // Not reimbursable = nothing to bill, so no status (and out of the filter).
 const billingOf = (r: TxnRow): BillingStatus | null =>
@@ -101,6 +104,7 @@ function BilledCell({
 // Stable default (a fresh {} each render would look like new server data).
 const NO_NOTES: Record<string, NoteSummary> = {};
 const NO_HISTORY: CategoryHistoryEntry[] = [];
+const NO_ACCOUNTS: string[] = [];
 const NO_AI: Record<string, string | null> = {};
 // Most rows one page view sends to Claude (bounds the cost of a big backlog;
 // the rest are asked about on later visits).
@@ -119,9 +123,11 @@ export function TransactionsTable({
   categoryHistory = NO_HISTORY,
   aiEnabled = false,
   aiSuggestions = NO_AI,
+  qbExemptAccounts = NO_ACCOUNTS,
 }: {
   initialRows: TxnRow[];
   accounts: string[];
+  qbExemptAccounts?: string[]; // trust accounts: never go into QuickBooks
   capped?: boolean;
   hiddenCount?: number; // left out by Admin → Transaction filters
   canManageFilters?: boolean; // admins get a link to the filters page
@@ -133,6 +139,8 @@ export function TransactionsTable({
   aiEnabled?: boolean; // Claude's guesses are on (ANTHROPIC_API_KEY set)
   aiSuggestions?: Record<string, string | null>; // Claude's cached guesses: id → category, null = asked, no guess
 }) {
+  const archivable = useMemo(() => archivableWith(qbExemptAccounts), [qbExemptAccounts]);
+  const isTrust = useCallback((r: TxnRow) => isQbExempt(r.accountName, qbExemptAccounts), [qbExemptAccounts]);
   const [rows, setRows] = useState<TxnRow[]>(initialRows);
   // Notes thread summaries, kept in step with the panel (and fresh server data).
   const [notes, setNotes] = useState<Record<string, NoteSummary>>(noteSummaries);
@@ -225,7 +233,7 @@ export function TransactionsTable({
     const ok = new Map<string, boolean>();
     for (const r of rows) ok.set(r.transactionId, (ok.get(r.transactionId) ?? true) && archivable(r));
     return ok;
-  }, [rows]);
+  }, [rows, archivable]);
   const canArchive = useCallback((r: TxnRow) => chargeArchivable.get(r.transactionId) ?? false, [chargeArchivable]);
   const eligibleToArchive = useMemo(
     () => rows.filter((r) => canArchive(r) && !r.pending && !r.archived),
@@ -434,11 +442,11 @@ export function TransactionsTable({
           .map((r) => ({
             amount: r.amount,
             reimbursable: r.reimbursable,
-            recordedQuickbooks: r.recordedQuickbooks,
+            recordedQuickbooks: qbDone(r, qbExemptAccounts), // trust rows never need QuickBooks
             recordedRentvine: r.recordedRentvine,
           }))
       ),
-    [tableRows]
+    [tableRows, qbExemptAccounts]
   );
 
   // Property typeahead: the choices (property, or property + unit) come in
@@ -720,9 +728,14 @@ export function TransactionsTable({
         nowrap: true,
         align: "center",
         sortable: true,
-        sortValue: (r) => (r.recordedQuickbooks ? 1 : 0),
-        exportValue: (r) => (r.recordedQuickbooks ? "Yes" : "No"),
-        render: (r) => (
+        sortValue: (r) => (isTrust(r) ? 2 : r.recordedQuickbooks ? 1 : 0),
+        exportValue: (r) => (isTrust(r) ? "N/A (trust)" : r.recordedQuickbooks ? "Yes" : "No"),
+        render: (r) =>
+          isTrust(r) ? (
+            <span className="text-xs text-slate-400" title="Trust accounts don't go into QuickBooks">
+              N/A (trust)
+            </span>
+          ) : (
           <input
             type="checkbox"
             aria-label={`quickbooks-${rowIdOf(r)}`}
@@ -730,7 +743,7 @@ export function TransactionsTable({
             onChange={(e) => save(rowIdOf(r), { recordedQuickbooks: e.target.checked })}
             className="h-4 w-4 accent-brand-500 disabled:cursor-not-allowed disabled:opacity-40"
           />
-        ),
+          ),
       },
       {
         key: "recordedRentvine",
@@ -828,7 +841,7 @@ export function TransactionsTable({
           ),
       },
     ],
-    [save, archive, canArchive, accounts, propertyLabel, propertyLookup, propertyLabels, categories, categoryGuesses, aiGuesses, rentvineBillUrl, notes]
+    [save, archive, canArchive, accounts, propertyLabel, propertyLookup, propertyLabels, categories, categoryGuesses, aiGuesses, rentvineBillUrl, notes, isTrust]
   );
 
   const shownColumns = useMemo<Column<TxnRow>[]>(
@@ -883,7 +896,7 @@ export function TransactionsTable({
           { value: "yes", label: "Recorded" },
           { value: "no", label: "Not yet" },
         ],
-        match: (r, v) => r.recordedQuickbooks === (v === "yes"),
+        match: (r, v) => qbDone(r, qbExemptAccounts) === (v === "yes"), // trust rows count as done
       },
       {
         key: "rv",
@@ -905,7 +918,7 @@ export function TransactionsTable({
         match: (r, v) => billingOf(r)?.status === v,
       },
     ],
-    []
+    [qbExemptAccounts]
   );
 
   return (
@@ -1249,11 +1262,11 @@ function ArchiveConfirm({
       <p className="mb-3 text-slate-500">They&apos;ll be hidden from the working list. You can unarchive any of them later.</p>
       <ul className="mb-4 space-y-1">
         <li className="flex justify-between">
-          <span>{both.length.toLocaleString()} in both QuickBooks and Rentvine</span>
+          <span>{both.length.toLocaleString()} recorded in QuickBooks (or trust) and Rentvine</span>
           <span className="tabular-nums">{formatCurrencyCents(total(both))}</span>
         </li>
         <li className="flex justify-between">
-          <span>{qbOnly.length.toLocaleString()} in QuickBooks only (not reimbursable)</span>
+          <span>{qbOnly.length.toLocaleString()} not reimbursable (no Rentvine needed)</span>
           <span className="tabular-nums">{formatCurrencyCents(total(qbOnly))}</span>
         </li>
       </ul>

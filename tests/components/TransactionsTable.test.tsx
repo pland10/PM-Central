@@ -581,8 +581,8 @@ describe("TransactionsTable", () => {
       await user.click(screen.getByRole("button", { name: /archive all recorded/i }));
       expect(confirm).not.toHaveBeenCalled();
       const dialog = screen.getByRole("dialog", { name: /archive 2 transactions/i });
-      expect(within(dialog).getByText(/1 in both QuickBooks and Rentvine/)).toBeInTheDocument();
-      expect(within(dialog).getByText(/1 in QuickBooks only \(not reimbursable\)/)).toBeInTheDocument();
+      expect(within(dialog).getByText(/1 recorded in QuickBooks \(or trust\) and Rentvine/)).toBeInTheDocument();
+      expect(within(dialog).getByText(/1 not reimbursable \(no Rentvine needed\)/)).toBeInTheDocument();
       expect(within(dialog).getAllByText("$100.00").length).toBeGreaterThan(0); // group totals + preview amounts
       expect(fetchMock).not.toHaveBeenCalled();
     });
@@ -934,3 +934,34 @@ describe("TransactionsTable — In Rentvine vs reimbursable", () => {
     expect(screen.getByLabelText(`rentvine-${rows[0].transactionId}`)).toBeEnabled();
   });
 });
+
+describe("trust accounts don't go into QuickBooks", () => {
+  const trust: TxnRow = { ...rows[0], transactionId: "tt", accountName: "Trust", reimbursable: "no", recordedQuickbooks: false };
+  const escrow: TxnRow = { ...rows[0], transactionId: "te", accountName: "Escrow - Standard", recordedQuickbooks: false };
+  const list = ["Trust", "Escrow - Standard"];
+
+  it("shows N/A (trust) instead of the QuickBooks checkbox", () => {
+    render(<TransactionsTable initialRows={[rows[0], trust]} accounts={["American Express", "Trust"]} qbExemptAccounts={list} />);
+    expect(screen.queryByLabelText("quickbooks-tt")).toBeNull();
+    expect(screen.getAllByText("N/A (trust)").length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("quickbooks-t1")).toBeInTheDocument(); // other accounts unchanged
+  });
+
+  it("doesn't count trust rows as Not in QuickBooks", () => {
+    render(<TransactionsTable initialRows={[rows[0], trust, escrow]} accounts={["American Express", "Trust"]} qbExemptAccounts={list} />);
+    const tile = screen.getByText("Not in QuickBooks").parentElement!;
+    expect(tile).toHaveTextContent("1"); // only the Amex row
+  });
+
+  it("a trust row in Rentvine or not reimbursable can be archived without QuickBooks", () => {
+    render(<TransactionsTable initialRows={[trust]} accounts={["Trust"]} qbExemptAccounts={list} />);
+    expect(screen.getByLabelText("archive-tt")).toBeInTheDocument();
+  });
+
+  it("without the setting, trust rows behave like any other (checkbox, must be ticked)", () => {
+    render(<TransactionsTable initialRows={[trust]} accounts={["Trust"]} />);
+    expect(screen.getByLabelText("quickbooks-tt")).toBeInTheDocument();
+    expect(screen.queryByLabelText("archive-tt")).toBeNull();
+  });
+});
+
