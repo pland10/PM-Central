@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { resolveCategoryForSave } from "@/lib/transaction-categories-db";
+import { resolveCategoryForSave, isNeverReimbursable } from "@/lib/transaction-categories-db";
 import { unitBelongsToProperty } from "@/lib/rentvine-units";
 import type { AnnotationPatch } from "@/lib/transactions-view";
 import { getAccess } from "@/lib/access/access";
@@ -24,6 +24,11 @@ export async function checkAnnotationPatch(
     });
     if ("error" in decision) return { error: decision.error, status: 400 };
     patch.categoryOverride = decision.name;
+    // A "Never reimbursable" category (Admin → Transaction categories) sets
+    // Reimbursable to No whenever it's picked — even over a Yes. A Reimbursable
+    // sent in the same save wins, and later edits stick until the category
+    // changes again.
+    if (patch.reimbursable === undefined && (await isNeverReimbursable(decision.name))) patch.reimbursable = "no";
   }
 
   if (patch.propertyId !== undefined && patch.unitId === undefined) patch.unitId = null;

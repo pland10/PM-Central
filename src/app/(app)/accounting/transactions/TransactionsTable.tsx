@@ -191,6 +191,12 @@ export function TransactionsTable({
       if (!res.ok) throw new Error(typeof data?.error === "string" ? data.error : "");
       // The server may save a category under the list's spelling ("pay roll"
       // → "Payroll"); show what was actually saved and add it to the list.
+      // A "Never reimbursable" category (Admin → Transaction categories) also
+      // set Reimbursable to No on the server — show it.
+      const rb = data?.patch?.reimbursable;
+      if ((rb === "no" || rb === "yes" || rb === null) && !("reimbursable" in patch)) {
+        setRows((prev) => prev.map((r) => (rowIdOf(r) === id ? { ...r, reimbursable: rb } : r)));
+      }
       const saved = data?.patch?.categoryOverride;
       if (typeof saved === "string") {
         setRows((prev) => prev.map((r) => (rowIdOf(r) === id ? { ...r, categoryOverride: saved } : r)));

@@ -5,7 +5,7 @@
 // and flagged for merging on Admin → Transaction categories. Pure helpers here;
 // storage is transaction-categories-db.ts.
 
-export type CategoryUsage = { name: string; count: number };
+export type CategoryUsage = { name: string; count: number; neverReimbursable?: boolean };
 
 const NAME_MAX = 120;
 

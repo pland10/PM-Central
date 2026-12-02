@@ -45,6 +45,9 @@ export async function PUT(req: NextRequest, { params }: Params) {
       );
       if ("error" in checked) return NextResponse.json({ error: checked.error }, { status: checked.status });
       line.categoryOverride = checked.patch.categoryOverride ?? line.categoryOverride;
+      // "Never reimbursable" category: a whole-split save re-sends every line,
+      // so only fill lines still blank (never undo a Yes chosen on a line).
+      if (checked.patch.reimbursable === "no" && line.reimbursable == null) line.reimbursable = "no";
     }
 
     const lines = await replaceSplits(transactionId, parsed.lines);

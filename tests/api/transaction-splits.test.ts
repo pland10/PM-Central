@@ -62,6 +62,23 @@ describe("PUT /api/plaid/transactions/:id/splits", () => {
     expect(checkAnnotationPatch).toHaveBeenCalledTimes(2);
   });
 
+  it("a Never reimbursable category fills No only on lines still blank (a Yes stays)", async () => {
+    vi.mocked(checkAnnotationPatch).mockImplementation(async (patch) =>
+      ({ patch: { ...patch, ...(patch.categoryOverride === "Payroll" ? { reimbursable: "no" } : {}) } }) as never
+    );
+    await PUT(
+      req("PUT", {
+        lines: [
+          { amount: 120, categoryOverride: "Payroll" },
+          { amount: 80, categoryOverride: "Payroll", reimbursable: "yes" },
+        ],
+      }),
+      params
+    );
+    const saved = vi.mocked(db.replaceSplits).mock.calls.at(-1)![1];
+    expect(saved.map((l) => l.reimbursable)).toEqual(["no", "yes"]);
+  });
+
   it("refuses lines that don't add up to the charge", async () => {
     const res = await PUT(req("PUT", { lines: [{ amount: 120 }, { amount: 70 }] }), params);
     expect(res.status).toBe(400);

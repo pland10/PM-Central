@@ -22,6 +22,8 @@ const DDL = [
      open BOOLEAN NOT NULL DEFAULT true
    )`,
   `INSERT INTO transaction_category_settings (id, open) VALUES (1, true) ON CONFLICT (id) DO NOTHING`,
+  // "Never reimbursable": picking the category sets Reimbursable = No.
+  `ALTER TABLE transaction_categories ADD COLUMN IF NOT EXISTS never_reimbursable BOOLEAN NOT NULL DEFAULT false`,
 ];
 const SEED = `INSERT INTO transaction_categories (name, created_by)
   SELECT DISTINCT btrim(category_override), 'existing' FROM plaid_transactions
@@ -61,13 +63,13 @@ export async function setCategoryListOpen(open: boolean): Promise<void> {
 // Every listed category with how many transactions use it (case-insensitive).
 export async function listCategoryUsage(): Promise<CategoryUsage[]> {
   await ensureCategoryTables();
-  const rows = await prisma.$queryRaw<{ name: string; n: number }[]>(Prisma.sql`
-    SELECT c.name, COUNT(t.transaction_id)::int AS n
+  const rows = await prisma.$queryRaw<{ name: string; n: number; never_reimbursable: boolean | null }[]>(Prisma.sql`
+    SELECT c.name, COUNT(t.transaction_id)::int AS n, c.never_reimbursable
     FROM transaction_categories c
     LEFT JOIN plaid_transactions t ON lower(btrim(t.category_override)) = lower(c.name)
-    GROUP BY c.name
+    GROUP BY c.name, c.never_reimbursable
     ORDER BY lower(c.name)`);
-  return rows.map((r) => ({ name: r.name, count: Number(r.n) }));
+  return rows.map((r) => ({ name: r.name, count: Number(r.n), neverReimbursable: !!r.never_reimbursable }));
 }
 
 // For the Transactions page: never let a category-table problem break it.
@@ -117,4 +119,34 @@ export async function resolveCategoryForSave(
   const decision = decideCategory(input, names, { open, isAdmin });
   if ("name" in decision && decision.isNew) await addCategory(decision.name, by);
   return decision;
+}
+
+// Is this a "Never reimbursable" category? (case-insensitive; unknown → no)
+export async function isNeverReimbursable(name: string): Promise<boolean> {
+  await ensureCategoryTables();
+  const rows = await prisma.$queryRaw<{ never_reimbursable: boolean }[]>(Prisma.sql`
+    SELECT never_reimbursable FROM transaction_categories WHERE lower(name) = lower(${name.trim()}) LIMIT 1`);
+  return !!rows[0]?.never_reimbursable;
+}
+
+// Flag / unflag a category. Flagging also fills Reimbursable = No on existing
+// transactions and split lines in that category that are still blank — never
+// over a Yes or No someone already chose. Returns how many it filled.
+export async function setNeverReimbursable(name: string, on: boolean): Promise<number> {
+  await ensureCategoryTables();
+  await prisma.$executeRaw(Prisma.sql`
+    UPDATE transaction_categories SET never_reimbursable = ${on} WHERE lower(name) = lower(${name})`);
+  if (!on) return 0;
+  const rows = await prisma.$executeRaw(Prisma.sql`
+    UPDATE plaid_transactions SET reimbursable = 'no'
+    WHERE reimbursable IS NULL AND lower(btrim(category_override)) = lower(${name})`);
+  let lines = 0;
+  try {
+    lines = await prisma.$executeRaw(Prisma.sql`
+      UPDATE transaction_splits SET reimbursable = 'no'
+      WHERE reimbursable IS NULL AND lower(btrim(category_override)) = lower(${name})`);
+  } catch {
+    /* no split lines table yet */
+  }
+  return Number(rows) + Number(lines);
 }
