@@ -167,10 +167,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             );
           })}
           {/* Notifications and Management are regular menu items now (Admin → Menu);
-              only the Admin section stays pinned at the bottom. */}
-          {(access.can("admin") || access.can("admin.access", "edit")) && (
-            <div className="mt-4 border-t" style={{ borderColor: "rgba(255,255,255,0.12)" }} />
-          )}
+              only the Admin section stays pinned at the bottom (NavSection draws its
+              own divider line). */}
           {(access.can("admin") || access.can("admin.access", "edit")) && (
             <NavSection id={sectionId("Admin")} heading="Admin" initialOpen={sectionOpen("Admin")}>
               {access.can("admin") && (
