@@ -124,10 +124,12 @@ export function TransactionsTable({
   aiEnabled = false,
   aiSuggestions = NO_AI,
   qbExemptAccounts = NO_ACCOUNTS,
+  neverReimbursableCategories = NO_ACCOUNTS,
 }: {
   initialRows: TxnRow[];
   accounts: string[];
   qbExemptAccounts?: string[]; // trust accounts: never go into QuickBooks
+  neverReimbursableCategories?: string[]; // picking one sets Reimbursable to No (Admin → Transaction categories)
   capped?: boolean;
   hiddenCount?: number; // left out by Admin → Transaction filters
   canManageFilters?: boolean; // admins get a link to the filters page
@@ -167,13 +169,23 @@ export function TransactionsTable({
   // row back to what it was so the UI never diverges from the server.
   // `id` is the row id: the transaction id, or "<id>#<line>" for a split line
   // (which saves to that line only).
+  // Flagged categories, read inside `save` (kept in a ref so save stays stable).
+  const neverReimbRef = useRef(new Set<string>());
+  neverReimbRef.current = new Set(neverReimbursableCategories.map((c) => c.trim().toLowerCase()));
+
   const save = useCallback(async (id: string, patch: AnnotationPatch) => {
     let prevRow: TxnRow | undefined;
+    // A "Never reimbursable" category flips Reimbursable to No right away (the
+    // server applies the same rule and its answer below has the last word).
+    const instant: Partial<TxnRow> =
+      patch.categoryOverride && !("reimbursable" in patch) && neverReimbRef.current.has(patch.categoryOverride.trim().toLowerCase())
+        ? { reimbursable: "no" }
+        : {};
     setRows((prev) =>
       prev.map((r) => {
         if (rowIdOf(r) !== id) return r;
         prevRow = r;
-        return { ...r, ...patch };
+        return { ...r, ...patch, ...instant };
       })
     );
     const { transactionId: txn, lineId } = parseRowId(id);

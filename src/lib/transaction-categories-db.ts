@@ -81,6 +81,16 @@ export async function listCategoryNamesSafe(): Promise<string[]> {
   }
 }
 
+// For the Transactions page: the "Never reimbursable" category names, so the
+// table can flip Reimbursable to No instantly. Never breaks the page.
+export async function listNeverReimbursableSafe(): Promise<string[]> {
+  try {
+    return (await listCategoryUsage()).filter((c) => c.neverReimbursable).map((c) => c.name);
+  } catch {
+    return [];
+  }
+}
+
 export async function addCategory(name: string, by: string): Promise<void> {
   await ensureCategoryTables();
   await prisma.$executeRaw(Prisma.sql`
