@@ -13,6 +13,7 @@ import { summarizeTransactions, type AnnotationPatch, type Reimbursable } from "
 import type { NoteSummary } from "@/lib/work-order-notes-db";
 import { NotesCell } from "../../work-orders/NotesCell";
 import { NotesPanel } from "@/components/NotesPanel";
+import { isRentCategory } from "@/lib/rent-deposit";
 import { Combobox } from "@/components/Combobox";
 import { expandSplitRows, parseRowId, rowIdOf } from "@/lib/transaction-splits";
 import { AI_MAX_PER_REQUEST, suggestCategories, type CategoryHistoryEntry } from "@/lib/category-suggest";
@@ -175,12 +176,17 @@ export function TransactionsTable({
 
   const save = useCallback(async (id: string, patch: AnnotationPatch) => {
     let prevRow: TxnRow | undefined;
-    // A "Never reimbursable" category flips Reimbursable to No right away (the
-    // server applies the same rule and its answer below has the last word).
-    const instant: Partial<TxnRow> =
-      patch.categoryOverride && !("reimbursable" in patch) && neverReimbRef.current.has(patch.categoryOverride.trim().toLowerCase())
+    // A "Never reimbursable" category flips Reimbursable to No right away, and
+    // Rent flips it to Yes (the server applies the same rules and its answer
+    // below has the last word).
+    const picked = patch.categoryOverride && !("reimbursable" in patch) ? patch.categoryOverride : "";
+    const instant: Partial<TxnRow> = !picked
+      ? {}
+      : neverReimbRef.current.has(picked.trim().toLowerCase())
         ? { reimbursable: "no" }
-        : {};
+        : isRentCategory(picked)
+          ? { reimbursable: "yes" }
+          : {};
     setRows((prev) =>
       prev.map((r) => {
         if (rowIdOf(r) !== id) return r;
@@ -208,6 +214,20 @@ export function TransactionsTable({
       const rb = data?.patch?.reimbursable;
       if ((rb === "no" || rb === "yes" || rb === null) && !("reimbursable" in patch)) {
         setRows((prev) => prev.map((r) => (rowIdOf(r) === id ? { ...r, reimbursable: rb } : r)));
+      }
+      // Rent deposit: the server added "Rent was deposited for …" to the notes
+      // (and emailed it) — show it in the Notes column.
+      const rentNote = data?.rentNote as { body: string; createdAt: string; authorName: string } | null | undefined;
+      if (rentNote && lineId === null) {
+        setNotes((prev) => ({
+          ...prev,
+          [txn]: {
+            count: (prev[txn]?.count ?? 0) + 1,
+            latest: rentNote.body,
+            latestAt: rentNote.createdAt,
+            latestBy: rentNote.authorName,
+          },
+        }));
       }
       const saved = data?.patch?.categoryOverride;
       if (typeof saved === "string") {

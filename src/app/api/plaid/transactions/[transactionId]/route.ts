@@ -9,6 +9,7 @@ import { checkAnnotationPatch } from "@/lib/annotation-checks";
 import { archivableSql } from "@/lib/archive-rules";
 import { getQbExemptAccounts } from "@/lib/qb-exempt-db";
 import { apiGuard, getAccess } from "@/lib/access/access";
+import { sendRentNotice } from "@/lib/rent-deposit-notice";
 
 // Saves the hand-entered annotations on one transaction (reimbursable?, your
 // own category, recorded in QuickBooks / Rentvine, notes) from the Transactions
@@ -121,5 +122,16 @@ export async function PATCH(
     return NextResponse.json({ error: "Could not save." }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true, patch });
+  // Rent deposit notice: once the row is categorized Rent and has a property,
+  // add "Rent was deposited for …" to its notes and email the chosen people
+  // (src/lib/rent-deposit-notice.ts). Sent once; never fails the save.
+  let rentNote = null;
+  if (patch.categoryOverride !== undefined || patch.propertyId !== undefined) {
+    rentNote = await sendRentNotice(transactionId, req.nextUrl.origin, user).catch((e) => {
+      console.error(`[plaid] rent notice failed for ${transactionId}:`, e instanceof Error ? e.message : e);
+      return null;
+    });
+  }
+
+  return NextResponse.json({ ok: true, patch, rentNote });
 }

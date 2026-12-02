@@ -92,6 +92,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/admin/meeting-topics", label: "Meeting topics" },
     { href: "/admin/property-order", label: "Property order" },
     { href: "/admin/reminder-template", label: "Rent reminder email" },
+    { href: "/admin/rent-deposit-email", label: "Rent deposit email" },
     { href: "/admin/access", label: "Access" },
     { href: "/admin/menu", label: "Menu" },
   ];
@@ -342,6 +343,31 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   <path d="m22 7-10 5L2 7" />
                 </svg>
                 <span className="nav-label">Rent reminder email</span>
+              </Link>
+              <Link
+                href="/admin/rent-deposit-email"
+                title="Rent deposit email"
+                aria-label="Rent deposit email"
+                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="shrink-0"
+                  style={{ color: BRAND.colors.primary }}
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="6" width="20" height="12" rx="2" />
+                  <circle cx="12" cy="12" r="2" />
+                  <path d="M6 12h.01M18 12h.01" />
+                </svg>
+                <span className="nav-label">Rent deposit email</span>
               </Link>
               <Link
                 href="/admin/menu"
