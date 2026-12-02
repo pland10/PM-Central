@@ -26,6 +26,7 @@ import {
   type WeekPoint,
   type WorkOrderHeadline,
 } from "@/lib/management-kpis";
+import { getQbExemptAccounts, qbExemptSql } from "@/lib/qb-exempt-db";
 
 // Server loader for the Management Dashboard (/management). Pulls the raw data
 // and runs the pure KPI helpers (management-kpis.ts). Each source degrades to
@@ -83,6 +84,8 @@ async function fetchAccounting(
   try {
     await ensurePlaidAnnotationColumns(prisma);
     const cutoff = new Date(recentWeekStarts(now, weeks)[0] + "T00:00:00Z");
+    // QuickBooks done = ticked, or a trust account (never goes into QuickBooks).
+    const qb = Prisma.sql`(recorded_quickbooks OR ${qbExemptSql(await getQbExemptAccounts())})`;
     const [archivedRows, recRows] = await Promise.all([
       prisma.$queryRaw<{ archived_at: Date | null }[]>(Prisma.sql`
         SELECT archived_at FROM plaid_transactions
@@ -90,10 +93,10 @@ async function fetchAccounting(
       prisma.$queryRaw<RecRow[]>(Prisma.sql`
         SELECT
           COUNT(*)::int AS total,
-          COUNT(*) FILTER (WHERE recorded_quickbooks AND recorded_rentvine)::int AS both,
-          COUNT(*) FILTER (WHERE recorded_quickbooks AND NOT recorded_rentvine)::int AS qb_only,
-          COUNT(*) FILTER (WHERE NOT recorded_quickbooks AND recorded_rentvine)::int AS rv_only,
-          COUNT(*) FILTER (WHERE NOT recorded_quickbooks AND NOT recorded_rentvine)::int AS neither,
+          COUNT(*) FILTER (WHERE ${qb} AND recorded_rentvine)::int AS both,
+          COUNT(*) FILTER (WHERE ${qb} AND NOT recorded_rentvine)::int AS qb_only,
+          COUNT(*) FILTER (WHERE NOT ${qb} AND recorded_rentvine)::int AS rv_only,
+          COUNT(*) FILTER (WHERE NOT ${qb} AND NOT recorded_rentvine)::int AS neither,
           COUNT(*) FILTER (WHERE NOT recorded_rentvine AND reimbursable IS DISTINCT FROM 'no')::int AS not_in_rv
         FROM plaid_transactions WHERE archived = false AND pending = false`),
     ]);

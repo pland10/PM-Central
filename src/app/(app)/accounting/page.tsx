@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireFeature } from "@/config/features";
 import { isPlaidConfigured } from "@/lib/plaid";
 import { fetchPlaidTransactions } from "@/lib/plaid-db";
+import { getQbExemptAccounts } from "@/lib/qb-exempt-db";
 import { listHideRulesSafe } from "@/lib/transaction-filters-db";
 import { listCategoryNamesSafe } from "@/lib/transaction-categories-db";
 import { buildPropertyChoices, listPropertyOptions, type PropertyOption } from "@/lib/property-options";
@@ -102,6 +103,7 @@ export default async function AccountingPage() {
           <TransactionsTable
             initialRows={rowsWithBills}
             accounts={accounts}
+            qbExemptAccounts={await getQbExemptAccounts()}
             capped={capped}
             hiddenCount={hiddenCount}
             canManageFilters={(await getAccess()).can("admin", "edit")}

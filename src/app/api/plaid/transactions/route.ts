@@ -5,7 +5,8 @@ import { isFeatureEnabled } from "@/config/features";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { ensurePlaidAnnotationColumns } from "@/lib/plaid-sync";
 import { sanitizeAnnotationPatch } from "@/lib/transactions-view";
-import { ARCHIVABLE_SQL } from "@/lib/archive-rules";
+import { archivableSql } from "@/lib/archive-rules";
+import { getQbExemptAccounts } from "@/lib/qb-exempt-db";
 import { parseRowId } from "@/lib/transaction-splits";
 import { setLinesReimbursable } from "@/lib/transaction-splits-db";
 import { apiGuard, getAccess } from "@/lib/access/access";
@@ -44,7 +45,7 @@ export async function PATCH(req: NextRequest) {
         UPDATE plaid_transactions
         SET archived = true, archived_at = now(), archived_by = ${user?.email ?? "operator"}
         WHERE archived = false AND pending = false
-          AND ${ARCHIVABLE_SQL}
+          AND ${archivableSql(await getQbExemptAccounts())}
         RETURNING transaction_id`);
       const ids = rows.map((r) => r.transaction_id);
       return NextResponse.json({ ok: true, archived: ids.length, ids });

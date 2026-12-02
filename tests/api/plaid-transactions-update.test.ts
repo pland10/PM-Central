@@ -13,6 +13,7 @@ vi.mock("@/lib/prisma", () => ({
     $queryRaw: vi.fn(),
   },
 }));
+vi.mock("@/lib/qb-exempt-db", async (orig) => ({ ...(await orig<object>()), getQbExemptAccounts: vi.fn(async () => ["Trust", "Escrow - Standard"]) }));
 vi.mock("@/config/features", () => ({ isFeatureEnabled: vi.fn(() => true) }));
 vi.mock("@/lib/auth/supabase-server", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/transaction-categories-db", () => ({ resolveCategoryForSave: vi.fn() }));
@@ -161,12 +162,15 @@ describe("PATCH /api/plaid/transactions/:id", () => {
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({ ok: true, archived: true });
       const sql = executeRaw.mock.calls.map((c) => sqlOf(c[0])).find((s) => /archived = true/.test(s))!;
-      expect(sql).toMatch(/recorded_quickbooks = true/);
+      // QuickBooks done = ticked, or a trust account (never goes into QuickBooks)
+      expect(sql).toMatch(/\(recorded_quickbooks = true OR \(lower\(btrim\(coalesce\(account_name/);
       expect(sql).toMatch(/recorded_rentvine = true OR reimbursable = 'no'/);
       expect(sql).toMatch(/pending = false/);
       // a split charge: every line must be recorded (QB + (RV or not reimbursable))
       expect(sql).toMatch(/FROM transaction_splits/);
-      expect(sql).toMatch(/NOT \(sp2\.recorded_quickbooks AND \(sp2\.recorded_rentvine OR sp2\.reimbursable = 'no'\)\)/);
+      expect(sql).toMatch(/NOT \(\(sp2\.recorded_quickbooks OR \(lower/);
+      const vals = (executeRaw.mock.calls.find((c) => /archived = true/.test(sqlOf(c[0])))![0] as { values: unknown[] }).values;
+      expect(vals).toContainEqual(["trust", "escrow - standard"]);
     });
 
     it("409s when the row isn't eligible to archive (the guard matched no row)", async () => {
