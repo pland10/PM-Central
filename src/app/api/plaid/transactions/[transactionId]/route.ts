@@ -6,7 +6,8 @@ import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { ensurePlaidAnnotationColumns } from "@/lib/plaid-sync";
 import { sanitizeAnnotationPatch } from "@/lib/transactions-view";
 import { checkAnnotationPatch } from "@/lib/annotation-checks";
-import { ARCHIVABLE_SQL } from "@/lib/archive-rules";
+import { archivableSql } from "@/lib/archive-rules";
+import { getQbExemptAccounts } from "@/lib/qb-exempt-db";
 import { apiGuard, getAccess } from "@/lib/access/access";
 
 // Saves the hand-entered annotations on one transaction (reimbursable?, your
@@ -51,12 +52,12 @@ export async function PATCH(
           UPDATE plaid_transactions
           SET archived = true, archived_at = now(), archived_by = ${user?.email ?? "operator"}
           WHERE transaction_id = ${transactionId} AND pending = false
-            AND ${ARCHIVABLE_SQL}`);
+            AND ${archivableSql(await getQbExemptAccounts())}`);
         if (n === 0) {
           return NextResponse.json(
             {
               error:
-                "Only a transaction recorded in QuickBooks that's also in Rentvine or marked not reimbursable can be archived.",
+                "Only a transaction recorded in QuickBooks (or in a trust account, which doesn't go into QuickBooks) that's also in Rentvine or marked not reimbursable can be archived.",
             },
             { status: 409 }
           );

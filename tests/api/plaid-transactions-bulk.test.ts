@@ -8,6 +8,7 @@ import { sqlOf } from "../helpers/sql";
 vi.mock("@/lib/prisma", () => ({
   prisma: { $executeRaw: vi.fn(), $executeRawUnsafe: vi.fn(), $queryRaw: vi.fn() },
 }));
+vi.mock("@/lib/qb-exempt-db", async (orig) => ({ ...(await orig<object>()), getQbExemptAccounts: vi.fn(async () => ["Trust", "Escrow - Standard"]) }));
 vi.mock("@/config/features", () => ({ isFeatureEnabled: vi.fn(() => true) }));
 vi.mock("@/lib/auth/supabase-server", () => ({ getCurrentUser: vi.fn() }));
 
@@ -103,12 +104,13 @@ describe("PATCH /api/plaid/transactions (bulk)", () => {
       expect(sql).toMatch(/archived = true/);
       expect(sql).toMatch(/archived_at = now\(\)/);
       expect(sql).toMatch(/archived_by =/);
-      expect(sql).toMatch(/recorded_quickbooks = true/);
+      expect(sql).toMatch(/\(recorded_quickbooks = true OR \(lower\(btrim\(coalesce\(account_name/); // QB done or a trust account
       expect(sql).toMatch(/recorded_rentvine = true OR reimbursable = 'no'/); // QB + (RV or not reimbursable)
       expect(sql).toMatch(/pending = false/);
       expect(sql).toMatch(/archived = false/); // skip rows already archived
       expect(sql).toMatch(/FROM transaction_splits/); // split charges: every line recorded
-      expect(q.values).toEqual(["admin@pmi.com"]);
+      expect(q.values).toContain("admin@pmi.com");
+      expect(q.values).toContainEqual(["trust", "escrow - standard"]);
       expect(sql).toMatch(/RETURNING transaction_id/);
     });
 

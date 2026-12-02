@@ -11,6 +11,7 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 vi.mock("@/lib/plaid-sync", () => ({ ensurePlaidAnnotationColumns: vi.fn() }));
+vi.mock("@/lib/qb-exempt-db", async (orig) => ({ ...(await orig<object>()), getQbExemptAccounts: vi.fn(async () => ["Trust"]) }));
 vi.mock("@/lib/work-orders-dashboard", () => ({ listWorkOrders: vi.fn(async () => []) }));
 
 import { prisma } from "@/lib/prisma";
@@ -61,5 +62,23 @@ describe("loadManagementKpis — accounting 'Not in Rentvine'", () => {
     await loadManagementKpis(12, NOW);
 
     expect(recordedSql).toMatch(/NOT recorded_rentvine AND reimbursable IS DISTINCT FROM 'no'/);
+  });
+
+  it("counts trust-account rows as done for QuickBooks (they never go there)", async () => {
+    let recordedSql = "";
+    queryRaw.mockImplementation((async (q: unknown) => {
+      const text = (q as { sql: string }).sql.replace(/\s+/g, " ");
+      if (/WHERE archived = false/.test(text)) recordedSql = text;
+      return routeQueries([
+        [/SELECT archived_at/, []],
+        [/WHERE archived = false/, [{ total: 0, both: 0, qb_only: 0, rv_only: 0, neither: 0, not_in_rv: 0 }]],
+        [/FROM payments/, []],
+      ])(q);
+    }) as never);
+
+    await loadManagementKpis(12, NOW);
+
+    expect(recordedSql).toMatch(/\(recorded_quickbooks OR \(lower\(btrim\(coalesce\(account_name/);
+    expect(recordedSql).not.toMatch(/WHERE recorded_quickbooks AND/);
   });
 });
