@@ -33,6 +33,7 @@ export const CATALOG: Area[] = [
   { key: "squatterWatch", section: "Sections", label: "Squatter Watch", levels: ["view"], legacy: all },
   { key: "securityDeposits", section: "Sections", label: "Security Deposits", levels: ["view"], legacy: all },
   { key: "maintenance", section: "Sections", label: "Maintenance / Work Orders", description: "Edit = create work orders, assign techs, add notes", levels: ["view", "edit"], legacy: all },
+  { key: "maintenance.schedule", section: "Sections", label: "Work order calendar", description: "View = see the Maintenance calendar; Edit = assign people and schedule times", parent: "maintenance", levels: ["view", "edit"], legacy: all },
   { key: "showings", section: "Sections", label: "Showings", levels: ["view"], legacy: all },
   { key: "inspections", section: "Sections", label: "Inspections", description: "Edit = create, edit, resolve and send inspections", levels: ["view", "edit"], legacy: all },
   { key: "invoicing", section: "Sections", label: "Invoicing", description: "Invoices, customers, billing, receipts", levels: ["view", "edit"], legacy: all },

@@ -113,6 +113,14 @@ describe("adoptCreatedWorkOrder", () => {
     expect(notesQ.values).toEqual(["ls-9", "pmc:100412"]);
   });
 
+  it("moves calendar visits too", async () => {
+    const { prisma, executeRaw } = fakePrisma([[/to_regclass/, [{ notes: false, techs: false, visits: true }]]]);
+    await adoptCreatedWorkOrder(prisma, "100412", "ls-9");
+    const run = sqls(executeRaw);
+    expect(run[0]).toMatch(/UPDATE work_order_visits SET wo_id = /);
+    expect((executeRaw.mock.calls[0][0] as { values: unknown[] }).values).toEqual(["ls-9", "pmc:100412"]);
+  });
+
   it("skips the notes / tech moves when those tables don't exist yet", async () => {
     const { prisma, executeRaw } = fakePrisma([[/to_regclass/, [{ notes: false, techs: false }]]]);
     await adoptCreatedWorkOrder(prisma, "100412", "ls-9");

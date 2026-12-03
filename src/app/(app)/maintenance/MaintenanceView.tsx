@@ -18,6 +18,7 @@ import type { StaffMember } from "@/lib/work-order-notes";
 import { NotesCell } from "../work-orders/NotesCell";
 import { WorkOrderNotes } from "../work-orders/WorkOrderNotes";
 import { SyncingBadge } from "@/components/SyncingBadge";
+import { WorkOrderCalendar } from "./WorkOrderCalendar";
 
 // The new Maintenance screen (FEATURE_MAINTENANCE): KPI tiles up top, the
 // full work-order list below. Layout
@@ -122,6 +123,7 @@ export function MaintenanceView({
   staff = [],
   techs: initialTechs = {},
   actions,
+  schedule,
 }: {
   rows: WorkOrderRow[];
   now: number;
@@ -129,7 +131,10 @@ export function MaintenanceView({
   staff?: StaffMember[]; // PM-Central users — who can be picked as the tech
   techs?: Record<string, StaffMember>; // in-house tech per work order id
   actions?: React.ReactNode; // header buttons, e.g. "+ New work order"
+  // The Calendar tab (Admin → Access "Work order calendar"); absent = no access.
+  schedule?: { canEdit: boolean; staff: StaffMember[] };
 }) {
+  const [tab, setTab] = useState<"list" | "calendar">("list");
   const kpis = maintenanceKpis(rows, now);
   // Notes per work order (updated in place when one is added) and the work
   // order whose notes panel is open.
@@ -400,6 +405,34 @@ export function MaintenanceView({
       {techError && (
         <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{techError}</p>
       )}
+      {schedule && (
+        <div role="tablist" aria-label="Maintenance views" className="mt-4 flex gap-1 border-b border-slate-200">
+          {(
+            [
+              ["list", "Work orders"],
+              ["calendar", "Calendar"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={`-mb-px border-b-2 px-3 py-2 text-sm font-semibold ${
+                tab === key ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {schedule && tab === "calendar" ? (
+        <div className="mt-4">
+          <WorkOrderCalendar rows={rows} now={now} staff={schedule.staff} canEdit={schedule.canEdit} />
+        </div>
+      ) : (
       <div className="mt-4 grid grid-cols-1 gap-4">
         <Section title="Work Orders" meta={`${rows.length} synced`}>
           <div className="p-3">
@@ -422,6 +455,7 @@ export function MaintenanceView({
           </div>
         </Section>
       </div>
+      )}
       {notesFor && (
         <WorkOrderNotes
           wo={{ id: notesFor.id, number: notesFor.number, issue: notesFor.issue }}

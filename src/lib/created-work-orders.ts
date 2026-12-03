@@ -152,13 +152,14 @@ export function createdToRow(c: CreatedWorkOrder, enrich: { propertyId: string |
 }
 
 // LeadSimple now has the work order: move what was added to the stand-in (notes,
-// the tech) onto the LeadSimple row, then drop the stand-in — one transaction,
+// the tech, calendar visits) onto the LeadSimple row, then drop the stand-in — one transaction,
 // and safe to run twice. A tech already set on the LeadSimple row is kept.
 export async function adoptCreatedWorkOrder(prisma: PrismaClient, number: string, lsId: string): Promise<void> {
   const from = pendingWoId(number);
-  const [t] = await prisma.$queryRaw<{ notes: boolean; techs: boolean }[]>(Prisma.sql`
+  const [t] = await prisma.$queryRaw<{ notes: boolean; techs: boolean; visits?: boolean }[]>(Prisma.sql`
     SELECT to_regclass('public.work_order_notes') IS NOT NULL AS notes,
-           to_regclass('public.work_order_techs') IS NOT NULL AS techs`);
+           to_regclass('public.work_order_techs') IS NOT NULL AS techs,
+           to_regclass('public.work_order_visits') IS NOT NULL AS visits`);
   const ops: Prisma.PrismaPromise<unknown>[] = [];
   if (t?.notes) {
     ops.push(prisma.$executeRaw(Prisma.sql`UPDATE work_order_notes SET wo_id = ${lsId} WHERE wo_id = ${from}`));
@@ -171,6 +172,9 @@ export async function adoptCreatedWorkOrder(prisma: PrismaClient, number: string
         ON CONFLICT (wo_id) DO NOTHING`),
       prisma.$executeRaw(Prisma.sql`DELETE FROM work_order_techs WHERE wo_id = ${from}`)
     );
+  }
+  if (t?.visits) {
+    ops.push(prisma.$executeRaw(Prisma.sql`UPDATE work_order_visits SET wo_id = ${lsId} WHERE wo_id = ${from}`));
   }
   ops.push(prisma.$executeRaw(Prisma.sql`DELETE FROM pm_created_work_orders WHERE wo_number = ${number}`));
   await prisma.$transaction(ops);
