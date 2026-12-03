@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG, STARTER_ROLES } from "@/lib/access/catalog";
+import { levelFor } from "@/lib/access/policy";
 
 describe("access catalog", () => {
   it("keys are unique and every parent exists", () => {
@@ -20,5 +21,14 @@ describe("access catalog", () => {
 
   it("sensitive data and admin areas are default-deny", () => {
     for (const a of CATALOG.filter((x) => x.section === "Sensitive data" || x.section === "Admin")) expect(a.sensitive, a.key).toBe(true);
+  });
+
+  it("the work order calendar follows Maintenance unless a role sets it", () => {
+    const area = CATALOG.find((a) => a.key === "maintenance.schedule");
+    expect(area).toMatchObject({ parent: "maintenance", levels: ["view", "edit"] });
+    expect(levelFor(CATALOG, { maintenance: "edit" }, "maintenance.schedule")).toBe("edit");
+    expect(levelFor(CATALOG, { maintenance: "view" }, "maintenance.schedule")).toBe("view");
+    expect(levelFor(CATALOG, { maintenance: "edit", "maintenance.schedule": "view" }, "maintenance.schedule")).toBe("view");
+    expect(levelFor(CATALOG, {}, "maintenance.schedule")).toBe("none");
   });
 });

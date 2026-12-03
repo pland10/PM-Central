@@ -9,22 +9,27 @@ import { listActiveUnits } from "@/lib/rentvine-units";
 import { MaintenanceView } from "./MaintenanceView";
 import { NewWorkOrder } from "./NewWorkOrder";
 import { requireAccess } from "@/lib/access/access";
+import { assignableStaff } from "@/lib/wo-visits-db";
 
 export const dynamic = "force-dynamic";
 
 // New work-order screen, side by side with /work-orders until it replaces it.
 // Off unless FEATURE_MAINTENANCE=on.
 export default async function MaintenancePage() {
-  await requireAccess("maintenance");
+  const access = await requireAccess("maintenance");
   requireFeature("maintenance");
-  const [rows, notes, techs, staff, properties, units] = await Promise.all([
+  // Maintenance → Calendar (Admin → Access "Work order calendar").
+  const canSeeCalendar = access.can("maintenance.schedule");
+  const [rows, notes, techs, staff, properties, units, calendarStaff] = await Promise.all([
     listWorkOrders(),
     noteSummaries(),
     techAssignments(),
     listStaff().catch(() => []),
     listPropertyOptions().catch(() => []),
     listActiveUnits(prisma),
+    canSeeCalendar ? assignableStaff().catch(() => []) : Promise.resolve([]),
   ]);
+  const schedule = canSeeCalendar ? { canEdit: access.can("maintenance.schedule", "edit"), staff: calendarStaff } : undefined;
   const newWorkOrder = <NewWorkOrder choices={buildPropertyChoices(properties, units)} />;
 
   if (!rows) {
@@ -40,5 +45,5 @@ export default async function MaintenancePage() {
 
   // Server time, passed down so the KPIs/flags don't shift between the server
   // render and hydration.
-  return <MaintenanceView rows={rows} now={Date.now()} notes={notes} staff={staff} techs={techs} actions={newWorkOrder} />;
+  return <MaintenanceView rows={rows} now={Date.now()} notes={notes} staff={staff} techs={techs} actions={newWorkOrder} schedule={schedule} />;
 }
