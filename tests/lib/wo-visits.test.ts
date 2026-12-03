@@ -7,6 +7,8 @@ import {
   weekDays,
   parseVisitInput,
   showVisitFor,
+  nextVisitByWo,
+  whenLabel,
 } from "@/lib/wo-visits";
 
 describe("Eastern-time helpers", () => {
@@ -86,5 +88,30 @@ describe("showVisitFor (which work orders appear on the calendar)", () => {
 
   it("shows a visit whose work order isn't in the list (yet)", () => {
     expect(showVisitFor(null, now)).toBe(true);
+  });
+});
+
+describe("nextVisitByWo (the Scheduled column)", () => {
+  const now = Date.parse("2026-12-03T15:00:00Z");
+  const v = (id: number, woId: string, startAt: string, endAt: string, assignees = ["a@x.com"]) => ({
+    id, woId, woNumber: woId, assignees, startAt, endAt, note: "", createdBy: "",
+  });
+
+  it("picks each work order's earliest visit that hasn't ended, and counts the rest", () => {
+    const next = nextVisitByWo(
+      [
+        v(1, "wo1", "2026-12-01T14:00:00Z", "2026-12-01T15:00:00Z"), // over
+        v(2, "wo1", "2026-12-08T14:00:00Z", "2026-12-08T15:00:00Z"),
+        v(3, "wo1", "2026-12-04T14:00:00Z", "2026-12-04T15:00:00Z", ["b@x.com"]),
+        v(4, "wo2", "2026-12-03T14:00:00Z", "2026-12-03T16:00:00Z"), // happening now
+      ],
+      now
+    );
+    expect(next.wo1).toMatchObject({ startAt: "2026-12-04T14:00:00Z", assignees: ["b@x.com"], more: 1 });
+    expect(next.wo2).toMatchObject({ startAt: "2026-12-03T14:00:00Z", more: 0 });
+  });
+
+  it("labels the time in New York", () => {
+    expect(whenLabel("2026-12-04T14:00:00.000Z")).toBe("Fri, Dec 4 · 9:00 AM");
   });
 });

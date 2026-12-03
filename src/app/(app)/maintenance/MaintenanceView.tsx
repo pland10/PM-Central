@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DataTable, type Column, type Facet } from "@/components/DataTable";
 import {
   actionRank,
@@ -19,7 +19,7 @@ import { NotesCell } from "../work-orders/NotesCell";
 import { WorkOrderNotes } from "../work-orders/WorkOrderNotes";
 import { SyncingBadge } from "@/components/SyncingBadge";
 import { VisitForm, WorkOrderCalendar, newDraft, type Draft } from "./WorkOrderCalendar";
-import { etDateOf } from "@/lib/wo-visits";
+import { etDateOf, whenLabel, type NextVisit } from "@/lib/wo-visits";
 
 // The new Maintenance screen (FEATURE_MAINTENANCE): KPI tiles up top, the
 // full work-order list below. Layout
@@ -133,12 +133,25 @@ export function MaintenanceView({
   techs?: Record<string, StaffMember>; // in-house tech per work order id
   actions?: React.ReactNode; // header buttons, e.g. "+ New work order"
   // The Calendar tab (Admin → Access "Work order calendar"); absent = no access.
-  schedule?: { canEdit: boolean; staff: StaffMember[] };
+  // `next` = each work order's next visit (the Scheduled column).
+  schedule?: { canEdit: boolean; staff: StaffMember[]; next?: Record<string, NextVisit> };
 }) {
   const [tab, setTab] = useState<"list" | "calendar">("list");
   // Schedule straight from a work order row (opens the calendar's form).
   const [scheduling, setScheduling] = useState<Draft | null>(null);
   const [scheduled, setScheduled] = useState("");
+  const [next, setNext] = useState<Record<string, NextVisit>>(schedule?.next ?? {});
+  // Re-read each work order's next visit after anything on the calendar changes.
+  const reloadNext = useCallback(async () => {
+    try {
+      const res = await fetch("/api/work-orders/visits?upcoming=1");
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && d.next && typeof d.next === "object") setNext(d.next);
+    } catch {
+      /* keep what's shown */
+    }
+  }, []);
+  const personName = (e: string) => schedule?.staff.find((s) => s.email.toLowerCase() === e)?.name || e;
   const kpis = maintenanceKpis(rows, now);
   // Notes per work order (updated in place when one is added) and the work
   // order whose notes panel is open.
@@ -326,6 +339,31 @@ export function MaintenanceView({
       filter: { type: "select", value: (r) => r.vendor },
       render: (r) => (r.vendor ? <span className="text-slate-600">{r.vendor}</span> : <span className="text-slate-300">—</span>),
     },
+    ...(schedule
+      ? [
+          {
+            key: "scheduled",
+            header: "Scheduled",
+            sortable: true,
+            sortValue: (r: WorkOrderRow) => next[r.id]?.startAt ?? "~",
+            filter: { type: "select" as const, value: (r: WorkOrderRow) => (next[r.id] ? "Scheduled" : "Not scheduled") },
+            exportValue: (r: WorkOrderRow) => (next[r.id] ? whenLabel(next[r.id].startAt) : ""),
+            render: (r: WorkOrderRow) => {
+              const n = next[r.id];
+              if (!n) return <span className="text-slate-300">—</span>;
+              return (
+                <div className="whitespace-nowrap text-xs leading-snug">
+                  <div className="font-medium text-slate-700">{whenLabel(n.startAt)}</div>
+                  <div className="text-[11px] text-slate-500">
+                    {n.assignees.map(personName).join(", ")}
+                    {n.more > 0 && <span className="ml-1 text-slate-400">+{n.more} more</span>}
+                  </div>
+                </div>
+              );
+            },
+          } satisfies Column<WorkOrderRow>,
+        ]
+      : []),
     {
       key: "lastActivity",
       header: "Last activity",
@@ -458,7 +496,7 @@ export function MaintenanceView({
       )}
       {schedule && tab === "calendar" ? (
         <div className="mt-4">
-          <WorkOrderCalendar rows={rows} now={now} staff={schedule.staff} canEdit={schedule.canEdit} />
+          <WorkOrderCalendar rows={rows} now={now} staff={schedule.staff} canEdit={schedule.canEdit} onChanged={reloadNext} />
         </div>
       ) : (
       <div className="mt-4 grid grid-cols-1 gap-4">
@@ -472,6 +510,7 @@ export function MaintenanceView({
               search={(r) => `${r.number} ${r.issue} ${r.property} ${r.vendor} ${r.assignee} ${r.stage}`}
               searchPlaceholder="Search work order, property, vendor…"
               exportName="Maintenance"
+              columnsKey="maintenance"
               facets={facets}
               initialFacets={{ status: "active" }}
               initialSort={{ key: "number", dir: "desc" }}
@@ -494,6 +533,7 @@ export function MaintenanceView({
           onSaved={() => {
             setScheduled(`Scheduled WO #${scheduling.woNumber} — see the Calendar tab.`);
             setScheduling(null);
+            void reloadNext();
           }}
         />
       )}

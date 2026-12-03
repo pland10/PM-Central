@@ -9,7 +9,8 @@ import { listActiveUnits } from "@/lib/rentvine-units";
 import { MaintenanceView } from "./MaintenanceView";
 import { NewWorkOrder } from "./NewWorkOrder";
 import { requireAccess } from "@/lib/access/access";
-import { assignableStaff } from "@/lib/wo-visits-db";
+import { assignableStaff, listUpcomingVisits } from "@/lib/wo-visits-db";
+import { nextVisitByWo } from "@/lib/wo-visits";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export default async function MaintenancePage() {
   requireFeature("maintenance");
   // Maintenance → Calendar (Admin → Access "Work order calendar").
   const canSeeCalendar = access.can("maintenance.schedule");
-  const [rows, notes, techs, staff, properties, units, calendarStaff] = await Promise.all([
+  const [rows, notes, techs, staff, properties, units, calendarStaff, upcoming] = await Promise.all([
     listWorkOrders(),
     noteSummaries(),
     techAssignments(),
@@ -28,8 +29,13 @@ export default async function MaintenancePage() {
     listPropertyOptions().catch(() => []),
     listActiveUnits(prisma),
     canSeeCalendar ? assignableStaff().catch(() => []) : Promise.resolve([]),
+    canSeeCalendar ? listUpcomingVisits().catch(() => []) : Promise.resolve([]),
   ]);
-  const schedule = canSeeCalendar ? { canEdit: access.can("maintenance.schedule", "edit"), staff: calendarStaff } : undefined;
+  const schedule = canSeeCalendar ? {
+        canEdit: access.can("maintenance.schedule", "edit"),
+        staff: calendarStaff,
+        next: nextVisitByWo(upcoming, Date.now()),
+      } : undefined;
   const newWorkOrder = <NewWorkOrder choices={buildPropertyChoices(properties, units)} />;
 
   if (!rows) {

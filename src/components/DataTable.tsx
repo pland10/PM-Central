@@ -93,6 +93,7 @@ export function DataTable<T>({
   dense = false,
   scrollBox = false,
   rowClassName,
+  columnsKey,
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -126,6 +127,9 @@ export function DataTable<T>({
   // screen height) so the header stays pinned AND the sideways scrollbar is
   // always within reach. Costs a second scrollbar, so it's opt-in.
   scrollBox?: boolean;
+  // When set, a Columns button lets each person hide columns; their choice is
+  // remembered in this browser under this key (one per table).
+  columnsKey?: string;
 }) {
   const [q, setQ] = useState("");
 
@@ -167,6 +171,48 @@ export function DataTable<T>({
   }, [scrollBox]);
   const [facetValues, setFacetValues] = useState<Record<string, string>>(initialFacets ?? {});
   const [colFilters, setColFilters] = useState<Record<string, FilterVal>>(initialColumnFilters ?? {});
+
+  // Hidden columns (Columns button). Read after mount — the server render has
+  // no browser storage — and saved on every change. Storage can be missing or
+  // blocked (private windows), so failures just mean nothing is remembered.
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
+  const [colsOpen, setColsOpen] = useState(false);
+  const storeKey = columnsKey ? `pmc.columns.${columnsKey}` : null;
+  useEffect(() => {
+    if (!storeKey) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(storeKey) ?? "[]");
+      if (Array.isArray(saved)) setHidden(new Set(saved.filter((k): k is string => typeof k === "string")));
+    } catch {
+      /* nothing remembered */
+    }
+  }, [storeKey]);
+  const shownCols = useMemo(() => {
+    const list = columns.filter((c) => !hidden.has(c.key));
+    return list.length ? list : columns;
+  }, [columns, hidden]);
+  function toggleColumn(key: string) {
+    const next = new Set(hidden);
+    if (next.has(key)) next.delete(key);
+    else {
+      next.add(key);
+      // A filter on a hidden column would drop rows with no visible reason.
+      setColFilters((f) => {
+        if (!(key in f)) return f;
+        const rest = { ...f };
+        delete rest[key];
+        return rest;
+      });
+    }
+    setHidden(next);
+    if (storeKey) {
+      try {
+        localStorage.setItem(storeKey, JSON.stringify([...next]));
+      } catch {
+        /* not remembered */
+      }
+    }
+  }
   const [sort, setSort] = useState<SortKey[]>(initialSort ? [initialSort] : []);
   const [open, setOpen] = useState<OpenFilter | null>(null);
   const [optSearch, setOptSearch] = useState("");
@@ -415,6 +461,59 @@ export function DataTable<T>({
         <span className="ml-auto text-xs text-slate-500">
           {filtered.length} of {rows.length}
         </span>
+        {columnsKey && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setColsOpen((o) => !o)}
+              aria-expanded={colsOpen}
+              title="Show or hide columns"
+              className={`inline-flex items-center gap-1.5 rounded-md border bg-white px-2.5 py-1.5 text-sm hover:border-brand-500 hover:text-brand-600 ${
+                hidden.size ? "border-brand-300 text-brand-700" : "border-slate-300 text-slate-600"
+              }`}
+            >
+              Columns{hidden.size ? ` (${hidden.size} hidden)` : ""}
+            </button>
+            {colsOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setColsOpen(false)} aria-hidden="true" />
+                <div className="absolute right-0 z-50 mt-1 w-56 rounded-lg border border-slate-200 bg-white p-2 text-sm shadow-lg">
+                  <div className="mb-1 px-1 text-xs font-medium text-slate-500">Show columns</div>
+                  <div className="max-h-72 overflow-y-auto">
+                    {columns.map((c) => {
+                      const on = !hidden.has(c.key);
+                      const last = on && shownCols.length === 1;
+                      return (
+                        <label key={c.key} className="flex items-center gap-2 rounded px-1 py-1 hover:bg-slate-50">
+                          <input type="checkbox" checked={on} disabled={last} onChange={() => toggleColumn(c.key)} />
+                          {c.header || c.key}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {hidden.size > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHidden(new Set());
+                        if (storeKey) {
+                          try {
+                            localStorage.removeItem(storeKey);
+                          } catch {
+                            /* not remembered */
+                          }
+                        }
+                      }}
+                      className="mt-1 w-full rounded px-1 py-1 text-left text-xs text-brand-600 hover:bg-slate-50"
+                    >
+                      Show all
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
         {exportName && canExport && (
           <button
             onClick={handleExport}
@@ -454,7 +553,7 @@ export function DataTable<T>({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-              {columns.map((c) => {
+              {shownCols.map((c) => {
                 const idx = sort.findIndex((s) => s.key === c.key);
                 const active = idx !== -1;
                 const fActive = !!c.filter && filterActive(c.filter.type, colFilters[c.key]);
@@ -512,7 +611,7 @@ export function DataTable<T>({
           <tbody>
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={columns.length} className="px-4 py-10 text-center text-slate-400">
+                <td colSpan={shownCols.length} className="px-4 py-10 text-center text-slate-400">
                   No results.
                 </td>
               </tr>
@@ -522,7 +621,7 @@ export function DataTable<T>({
                 key={rowKey(row)}
                 className={`border-b border-slate-100 last:border-0 hover:bg-slate-50 ${rowClassName?.(row) ?? ""}`}
               >
-                {columns.map((c) => (
+                {shownCols.map((c) => (
                   <td
                     key={c.key}
                     className={`${cellPad} ${c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : ""}`}
