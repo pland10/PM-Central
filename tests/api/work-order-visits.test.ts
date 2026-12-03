@@ -17,11 +17,14 @@ vi.mock("@/lib/wo-visits-db", () => ({
   createVisit: vi.fn(async (v: Record<string, unknown>) => ({ id: 1, ...v })),
   updateVisit: vi.fn(async (id: number, v: Record<string, unknown>) => ({ id, ...v })),
   deleteVisit: vi.fn(async () => true),
+  getVisit: vi.fn(async (id: number) => ({ id, woId: "wo-1", woNumber: "100412", assignees: ["ari@pmi.com"], startAt: "x", endAt: "y", note: "", createdBy: "" })),
 }));
+vi.mock("@/lib/notify-wo-visit", () => ({ notifyVisitPeople: vi.fn(async () => ({ notified: [] })) }));
 
 import { apiGuard } from "@/lib/access/access";
 import { resolveWorkOrderId } from "@/lib/created-work-orders";
 import * as db from "@/lib/wo-visits-db";
+import { notifyVisitPeople } from "@/lib/notify-wo-visit";
 import { DELETE, GET, PATCH, POST } from "@/app/api/work-orders/visits/route";
 
 const URL_ = "https://pmilighthouse.app/api/work-orders/visits";
@@ -67,6 +70,22 @@ describe("/api/work-orders/visits", () => {
       },
       "dispatch@pmi.com"
     );
+  });
+
+  it("alerts the people on a new visit, and on an edit passes what it was before", async () => {
+    await POST(req("POST", ok));
+    expect(notifyVisitPeople).toHaveBeenCalledWith({
+      visit: expect.objectContaining({ id: 1, woNumber: "100412" }),
+      before: null,
+      byEmail: "dispatch@pmi.com",
+    });
+    vi.mocked(notifyVisitPeople).mockClear();
+    await PATCH(req("PATCH", { ...ok, id: 7 }));
+    expect(notifyVisitPeople).toHaveBeenCalledWith({
+      visit: expect.objectContaining({ id: 7 }),
+      before: expect.objectContaining({ id: 7, assignees: ["ari@pmi.com"] }),
+      byEmail: "dispatch@pmi.com",
+    });
   });
 
   it("says why a schedule can't be saved", async () => {
