@@ -37,11 +37,13 @@ export function WorkOrderCalendar({
   now,
   staff,
   canEdit,
+  onChanged,
 }: {
   rows: WorkOrderRow[];
   now: number;
   staff: StaffMember[]; // who can be put on a visit
   canEdit: boolean;
+  onChanged?: () => void; // a visit was saved or removed
 }) {
   const today = etDateOf(new Date(now).toISOString());
   const [monday, setMonday] = useState(() => weekStartET(new Date(now)));
@@ -197,6 +199,7 @@ export function WorkOrderCalendar({
           onSaved={() => {
             setDraft(null);
             void load(monday);
+            onChanged?.();
           }}
         />
       )}

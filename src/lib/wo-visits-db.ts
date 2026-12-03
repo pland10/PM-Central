@@ -75,6 +75,14 @@ export async function listVisits(fromIso: string, toIso: string): Promise<Visit[
   return rows.map(toVisit);
 }
 
+// Visits that haven't ended yet (for each work order's next visit).
+export async function listUpcomingVisits(): Promise<Visit[]> {
+  await ensure();
+  const rows = await prisma.$queryRaw<Row[]>(Prisma.sql`
+    SELECT ${COLS} FROM work_order_visits WHERE end_at > now() ORDER BY start_at, id LIMIT 5000`);
+  return rows.map(toVisit);
+}
+
 export async function getVisit(id: number): Promise<Visit | null> {
   await ensure();
   const rows = await prisma.$queryRaw<Row[]>(Prisma.sql`SELECT ${COLS} FROM work_order_visits WHERE id = ${id}`);

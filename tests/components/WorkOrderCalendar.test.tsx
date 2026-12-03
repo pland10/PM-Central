@@ -64,6 +64,8 @@ beforeEach(() => {
     visit({ id: 3, woId: "103", woNumber: "103", assignees: ["pam@pmi.com"] }), // cancelled WO → hidden
   ];
   fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (String(url).includes("upcoming=1"))
+      return { ok: true, json: async () => ({ next: { "102": { startAt: "2026-12-05T13:30:00.000Z", endAt: "2026-12-05T15:00:00.000Z", assignees: ["pam@pmi.com"], more: 0 } } }) };
     if (!init?.method || init.method === "GET") return { ok: true, json: async () => ({ visits }) };
     return { ok: true, json: async () => ({ visit: visits[0] }) };
   });
@@ -188,5 +190,43 @@ describe("Schedule from the Work orders tab", () => {
   it("no Schedule buttons for view-only people", () => {
     render(<MaintenanceView rows={rows} now={NOW} schedule={{ canEdit: false, staff }} />);
     expect(screen.queryByRole("button", { name: /^Schedule WO/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("Scheduled column on the Work orders tab", () => {
+  const headers = () => screen.getAllByRole("columnheader").map((h) => h.textContent?.trim() ?? "");
+  const next = { "101": { startAt: "2026-12-04T14:00:00.000Z", endAt: "2026-12-04T16:00:00.000Z", assignees: ["ari@pmi.com"], more: 1 } };
+
+  it("shows each work order's next visit, left of Last activity", () => {
+    render(<MaintenanceView rows={rows} now={NOW} schedule={{ canEdit: false, staff, next }} />);
+    const h = headers();
+    const at = h.findIndex((x) => x.startsWith("Scheduled"));
+    expect(at).toBeGreaterThan(-1);
+    expect(h[at + 1]).toMatch(/^Last activity/);
+    const row = screen.getByText("No heat").closest("tr")!;
+    expect(within(row).getByText("Fri, Dec 4 · 9:00 AM")).toBeInTheDocument();
+    expect(within(row).getByText(/Ari/)).toBeInTheDocument();
+    expect(within(row).getByText(/\+1 more/)).toBeInTheDocument();
+  });
+
+  it("no Scheduled column without calendar access", () => {
+    render(<MaintenanceView rows={rows} now={NOW} />);
+    expect(headers().some((x) => x.startsWith("Scheduled"))).toBe(false);
+  });
+
+  it("updates right after scheduling from a row", async () => {
+    const user = userEvent.setup();
+    render(<MaintenanceView rows={rows} now={NOW} schedule={{ canEdit: true, staff, next: {} }} />);
+    await user.click(screen.getByRole("button", { name: "Schedule WO #102" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("checkbox", { name: "Pam" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    const row = screen.getByText("Gutters").closest("tr")!;
+    expect(await within(row).findByText("Sat, Dec 5 · 8:30 AM")).toBeInTheDocument();
+  });
+
+  it("the table has a Columns button for hiding columns", () => {
+    render(<MaintenanceView rows={rows} now={NOW} />);
+    expect(screen.getByRole("button", { name: /columns/i })).toBeInTheDocument();
   });
 });

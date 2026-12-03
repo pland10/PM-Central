@@ -3,11 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { apiGuard } from "@/lib/access/access";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { resolveWorkOrderId } from "@/lib/created-work-orders";
-import { etToUtcIso, parseVisitInput } from "@/lib/wo-visits";
-import { assignableStaff, createVisit, deleteVisit, listVisits, updateVisit } from "@/lib/wo-visits-db";
+import { etToUtcIso, nextVisitByWo, parseVisitInput } from "@/lib/wo-visits";
+import { assignableStaff, createVisit, deleteVisit, listUpcomingVisits, listVisits, updateVisit } from "@/lib/wo-visits-db";
 
 // Work order calendar (Maintenance → Calendar). GET ?from&to (New York dates,
-// `to` exclusive) needs view on "maintenance.schedule"; scheduling (POST),
+// `to` exclusive), or GET ?upcoming=1 (each work order's next visit) needs view on "maintenance.schedule"; scheduling (POST),
 // changing (PATCH { id, ... }) and removing (DELETE ?id=) need edit.
 export const dynamic = "force-dynamic";
 
@@ -17,6 +17,14 @@ const MAX_DAYS = 62;
 export async function GET(req: NextRequest) {
   const noAccess = await apiGuard(["maintenance.schedule", "view"]);
   if (noAccess) return noAccess;
+  if (req.nextUrl.searchParams.get("upcoming")) {
+    try {
+      return NextResponse.json({ next: nextVisitByWo(await listUpcomingVisits(), Date.now()) });
+    } catch (e) {
+      console.error("[wo-visits] upcoming failed:", e);
+      return NextResponse.json({ error: "Could not load the schedule." }, { status: 500 });
+    }
+  }
   const from = req.nextUrl.searchParams.get("from");
   const to = req.nextUrl.searchParams.get("to");
   if (!isDate(from) || !isDate(to) || to <= from || Date.parse(to) - Date.parse(from) > MAX_DAYS * 86_400_000) {
