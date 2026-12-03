@@ -101,3 +101,23 @@ export function showVisitFor(
 export function timeLabel(iso: string): string {
   return new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ });
 }
+
+// The Work orders tab's "Scheduled" column: each work order's next visit (the
+// earliest one that hasn't ended) and how many more come after it.
+export type NextVisit = { startAt: string; endAt: string; assignees: string[]; more: number };
+export function nextVisitByWo(visits: Visit[], now: number): Record<string, NextVisit> {
+  const out: Record<string, NextVisit> = {};
+  const upcoming = visits.filter((v) => Date.parse(v.endAt) > now).sort((a, b) => a.startAt.localeCompare(b.startAt));
+  for (const v of upcoming) {
+    const cur = out[v.woId];
+    if (cur) cur.more++;
+    else out[v.woId] = { startAt: v.startAt, endAt: v.endAt, assignees: v.assignees, more: 0 };
+  }
+  return out;
+}
+
+// "Fri, Dec 4 · 9:00 AM"
+export function whenLabel(iso: string): string {
+  const day = new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: TZ });
+  return `${day} · ${timeLabel(iso)}`;
+}

@@ -302,3 +302,62 @@ describe("DataTable", () => {
     expect(screen.queryByTitle("Export the current view to Excel")).not.toBeInTheDocument();
   });
 });
+
+describe("DataTable — hide columns", () => {
+  const headers = () => screen.getAllByRole("columnheader").map((h) => h.textContent?.trim());
+  const tbl = (key = "t1") => <DataTable rows={rows} columns={columns} rowKey={(r) => r.id} columnsKey={key} />;
+
+  it("has no Columns button unless the table opts in", () => {
+    render(<DataTable rows={rows} columns={columns} rowKey={(r) => r.id} />);
+    expect(screen.queryByRole("button", { name: /columns/i })).not.toBeInTheDocument();
+  });
+
+  it("hides and shows a column from the Columns menu, and remembers it", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    const { unmount } = render(tbl());
+    await user.click(screen.getByRole("button", { name: /columns/i }));
+    await user.click(screen.getByRole("checkbox", { name: "City" }));
+    expect(headers().some((h) => h?.startsWith("City"))).toBe(false);
+    expect(screen.queryByText("Valley Stream")).not.toBeInTheDocument();
+    unmount();
+
+    render(tbl()); // back later: still hidden
+    expect(headers().some((h) => h?.startsWith("City"))).toBe(false);
+    await user.click(screen.getByRole("button", { name: /columns/i }));
+    await user.click(screen.getByRole("checkbox", { name: "City" }));
+    expect(headers().some((h) => h?.startsWith("City"))).toBe(true);
+  });
+
+  it("each table remembers its own choice", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    const { unmount } = render(tbl("a"));
+    await user.click(screen.getByRole("button", { name: /columns/i }));
+    await user.click(screen.getByRole("checkbox", { name: "Rent" }));
+    unmount();
+    render(tbl("b"));
+    expect(headers().some((h) => h?.startsWith("Rent"))).toBe(true);
+  });
+
+  it("won't hide the last visible column", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    render(tbl("c"));
+    await user.click(screen.getByRole("button", { name: /columns/i }));
+    for (const n of ["City", "Rent", "Start"]) await user.click(screen.getByRole("checkbox", { name: n }));
+    expect(screen.getByRole("checkbox", { name: "Address" })).toBeDisabled();
+  });
+
+  it("hiding a column drops its filter, so rows don't vanish for no visible reason", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <DataTable rows={rows} columns={columns} rowKey={(r) => r.id} columnsKey="d" initialColumnFilters={{ city: { sels: ["Elmont"] } }} />
+    );
+    expect(screen.queryByText("25 Thorney Lane")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /columns/i }));
+    await user.click(screen.getByRole("checkbox", { name: "City" }));
+    expect(screen.getByText("25 Thorney Lane")).toBeInTheDocument();
+  });
+});

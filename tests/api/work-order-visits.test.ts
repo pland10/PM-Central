@@ -11,6 +11,9 @@ vi.mock("@/lib/wo-visits-db", () => ({
     { email: "pam@pmi.com", name: "Pam" },
   ]),
   listVisits: vi.fn(async () => []),
+  listUpcomingVisits: vi.fn(async () => [
+    { id: 1, woId: "wo-1", woNumber: "1", assignees: ["ari@pmi.com"], startAt: "2099-01-02T14:00:00.000Z", endAt: "2099-01-02T15:00:00.000Z", note: "", createdBy: "" },
+  ]),
   createVisit: vi.fn(async (v: Record<string, unknown>) => ({ id: 1, ...v })),
   updateVisit: vi.fn(async (id: number, v: Record<string, unknown>) => ({ id, ...v })),
   deleteVisit: vi.fn(async () => true),
@@ -35,6 +38,13 @@ describe("/api/work-orders/visits", () => {
     expect(res.status).toBe(200);
     expect(apiGuard).toHaveBeenCalledWith(["maintenance.schedule", "view"]);
     expect(db.listVisits).toHaveBeenCalledWith("2026-11-30T05:00:00.000Z", "2026-12-07T05:00:00.000Z");
+  });
+
+  it("gives each work order's next visit (the Scheduled column)", async () => {
+    const res = await GET(req("GET", undefined, "?upcoming=1"));
+    expect(res.status).toBe(200);
+    expect(apiGuard).toHaveBeenCalledWith(["maintenance.schedule", "view"]);
+    expect((await res.json()).next["wo-1"]).toMatchObject({ startAt: "2099-01-02T14:00:00.000Z", more: 0 });
   });
 
   it("rejects a bad or huge range", async () => {
