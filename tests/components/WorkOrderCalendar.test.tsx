@@ -170,3 +170,23 @@ describe("MaintenanceView tabs", () => {
     expect(screen.queryByRole("region", { name: "Work Orders" })).not.toBeInTheDocument();
   });
 });
+
+describe("Schedule from the Work orders tab", () => {
+  it("each row has a Schedule button that opens the form with that work order picked", async () => {
+    const user = userEvent.setup();
+    render(<MaintenanceView rows={rows} now={NOW} schedule={{ canEdit: true, staff }} />);
+    await user.click(screen.getByRole("button", { name: "Schedule WO #102" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("combobox", { name: /work order/i })).toHaveValue("102");
+    await user.click(within(dialog).getByRole("checkbox", { name: "Pam" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    const post = fetchMock.mock.calls.find((c) => c[1]?.method === "POST")!;
+    expect(JSON.parse(post[1].body)).toMatchObject({ woId: "102", woNumber: "102", assignees: ["pam@pmi.com"], date: "2026-12-03" });
+    expect(await screen.findByText(/Scheduled WO #102/)).toBeInTheDocument();
+  });
+
+  it("no Schedule buttons for view-only people", () => {
+    render(<MaintenanceView rows={rows} now={NOW} schedule={{ canEdit: false, staff }} />);
+    expect(screen.queryByRole("button", { name: /^Schedule WO/ })).not.toBeInTheDocument();
+  });
+});

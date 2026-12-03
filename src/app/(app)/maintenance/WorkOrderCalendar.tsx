@@ -30,7 +30,7 @@ const rangeLabel = (monday: string) => {
 
 const woLabel = (r: WorkOrderRow) => `#${r.number} · ${r.property} — ${r.issue}`.slice(0, 120);
 
-type Draft = { id: number | null; woId: string; woNumber: string; assignees: string[]; date: string; start: string; end: string; note: string };
+export type Draft = { id: number | null; woId: string; woNumber: string; assignees: string[]; date: string; start: string; end: string; note: string };
 
 export function WorkOrderCalendar({
   rows,
@@ -82,8 +82,7 @@ export function WorkOrderCalendar({
   );
   const days = weekDays(monday);
 
-  const openNew = (date: string) =>
-    setDraft({ id: null, woId: "", woNumber: "", assignees: person ? [person] : [], date, start: "09:00", end: "10:00", note: "" });
+  const openNew = (date: string) => setDraft(newDraft(date, undefined, person ? [person] : []));
   const openEdit = (v: Visit) =>
     setDraft({
       id: v.id,
@@ -248,7 +247,13 @@ function VisitCard({
   );
 }
 
-function VisitForm({
+// A blank schedule form, optionally for one work order (the Work orders tab's
+// Schedule button).
+export function newDraft(date: string, wo?: WorkOrderRow, assignees: string[] = []): Draft {
+  return { id: null, woId: wo?.id ?? "", woNumber: wo?.number ?? "", assignees, date, start: "09:00", end: "10:00", note: "" };
+}
+
+export function VisitForm({
   draft: initial,
   rows,
   now,

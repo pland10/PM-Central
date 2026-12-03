@@ -18,7 +18,8 @@ import type { StaffMember } from "@/lib/work-order-notes";
 import { NotesCell } from "../work-orders/NotesCell";
 import { WorkOrderNotes } from "../work-orders/WorkOrderNotes";
 import { SyncingBadge } from "@/components/SyncingBadge";
-import { WorkOrderCalendar } from "./WorkOrderCalendar";
+import { VisitForm, WorkOrderCalendar, newDraft, type Draft } from "./WorkOrderCalendar";
+import { etDateOf } from "@/lib/wo-visits";
 
 // The new Maintenance screen (FEATURE_MAINTENANCE): KPI tiles up top, the
 // full work-order list below. Layout
@@ -135,6 +136,9 @@ export function MaintenanceView({
   schedule?: { canEdit: boolean; staff: StaffMember[] };
 }) {
   const [tab, setTab] = useState<"list" | "calendar">("list");
+  // Schedule straight from a work order row (opens the calendar's form).
+  const [scheduling, setScheduling] = useState<Draft | null>(null);
+  const [scheduled, setScheduled] = useState("");
   const kpis = maintenanceKpis(rows, now);
   // Notes per work order (updated in place when one is added) and the work
   // order whose notes panel is open.
@@ -197,6 +201,24 @@ export function MaintenanceView({
         </select>
       );
     },
+  });
+  const scheduleColumn = (): Column<WorkOrderRow> => ({
+    key: "schedule",
+    header: "Schedule",
+    render: (r) => (
+      <button
+        type="button"
+        aria-label={`Schedule WO #${r.number}`}
+        title="Schedule people and a time for this work order"
+        onClick={() => {
+          setScheduled("");
+          setScheduling(newDraft(etDateOf(new Date(now).toISOString()), r));
+        }}
+        className="whitespace-nowrap rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-600 hover:border-brand-400 hover:text-brand-700"
+      >
+        📅 Schedule
+      </button>
+    ),
   });
   const notesColumn = <T,>(row: (x: T) => WorkOrderRow): Column<T> => ({
     key: "notes",
@@ -313,6 +335,7 @@ export function MaintenanceView({
       render: (r) => <span className="whitespace-nowrap text-xs text-slate-500">{when(lastActivityAt(r))}</span>,
     },
     techColumn((r: WorkOrderRow) => r),
+    ...(schedule?.canEdit ? [scheduleColumn()] : []),
     notesColumn((r: WorkOrderRow) => r),
   ];
 
@@ -402,6 +425,11 @@ export function MaintenanceView({
         </div>
       </section>
 
+      {scheduled && (
+        <p role="status" className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+          {scheduled}
+        </p>
+      )}
       {techError && (
         <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{techError}</p>
       )}
@@ -455,6 +483,19 @@ export function MaintenanceView({
           </div>
         </Section>
       </div>
+      )}
+      {scheduling && schedule && (
+        <VisitForm
+          draft={scheduling}
+          rows={rows}
+          now={now}
+          staff={schedule.staff}
+          onClose={() => setScheduling(null)}
+          onSaved={() => {
+            setScheduled(`Scheduled WO #${scheduling.woNumber} — see the Calendar tab.`);
+            setScheduling(null);
+          }}
+        />
       )}
       {notesFor && (
         <WorkOrderNotes

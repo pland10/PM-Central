@@ -220,6 +220,28 @@ describe("DataTable", () => {
     spy.mockRestore();
   });
 
+  it("in scroll-box mode, also leaves room for whatever sits below the box (a card's padding + border), so there's no second scrollbar", () => {
+    const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.dataset.page) return rect(0, 737); // page content, incl. its 24px bottom padding
+      if (this.querySelector(":scope > table")) return rect(400, 700); // the scroll box
+      return rect(0, 0);
+    });
+    render(
+      <main>
+        <div data-page="1">
+          <section>
+            <DataTable rows={rows} columns={columns} rowKey={(r) => r.id} scrollBox />
+          </section>
+        </div>
+      </main>
+    );
+    const box = screen.getByRole("table").parentElement!;
+    // 400px top + 37px below the box (12px card padding + 1px border + 24px page padding).
+    expect(box.style.maxHeight).toBe("max(20rem, calc(100vh - 437px))");
+    spy.mockRestore();
+  });
+
   it("uses tighter cell padding when dense", () => {
     render(<DataTable rows={rows} columns={columns} rowKey={(r) => r.id} dense />);
     expect(screen.getAllByRole("columnheader")[0].className).toMatch(/\bpx-2\b/);
