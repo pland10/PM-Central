@@ -134,8 +134,9 @@ export function DataTable<T>({
   // stays put, and the box's bottom rows + sideways scrollbar are on screen.
   // Measured with the page scrolled to the top (offset by the scroller's
   // scrollTop) and kept in 100vh terms so window resizes need no re-measure;
-  // re-measured when the content above changes height. 24px = the page's bottom
-  // padding (main p-6), so the page itself has nothing left to scroll. Floor 20rem.
+  // re-measured when the content above changes height. Leaves room for what's
+  // below the box (its card + the page padding), so the page itself has nothing
+  // left to scroll. Floor 20rem.
   const boxRef = useRef<HTMLDivElement>(null);
   const [boxMaxHeight, setBoxMaxHeight] = useState<string | null>(null);
   useLayoutEffect(() => {
@@ -144,8 +145,14 @@ export function DataTable<T>({
     if (!el) return;
     const scroller = el.closest("main");
     const measure = () => {
-      const top = el.getBoundingClientRect().top + (scroller ? scroller.scrollTop : window.scrollY);
-      const next = `max(20rem, calc(100vh - ${Math.round(top + 24)}px))`;
+      const box = el.getBoundingClientRect();
+      const top = box.top + (scroller ? scroller.scrollTop : window.scrollY);
+      // Room for everything below the box: the card it sits in (padding,
+      // border) and the page's bottom padding. Fixed while the box grows, so
+      // measuring it at any height is fine. Falls back to the page padding.
+      const page = scroller?.firstElementChild;
+      const below = page ? Math.max(24, page.getBoundingClientRect().bottom - box.bottom) : 24;
+      const next = `max(20rem, calc(100vh - ${Math.round(top + below)}px))`;
       setBoxMaxHeight((prev) => (prev === next ? prev : next));
     };
     measure();
