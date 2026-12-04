@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS owner_draw_notes (
   edited_at    TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS owner_draw_notes_portfolio_idx ON owner_draw_notes (portfolio_id, created_at DESC);
+-- Rich-text notes (sanitized HTML); `body` keeps a plain-text copy.
+ALTER TABLE owner_draw_notes ADD COLUMN IF NOT EXISTS body_html TEXT;
 
 -- One-time copy of the old single note per row into the thread (flagged so it
 -- never repeats).

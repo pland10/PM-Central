@@ -100,6 +100,8 @@ CREATE TABLE IF NOT EXISTS transaction_notes (
     edited_at      TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS transaction_notes_txn_idx ON transaction_notes (transaction_id, created_at DESC);
+-- Rich-text notes (sanitized HTML); `body` keeps a plain-text copy.
+ALTER TABLE transaction_notes ADD COLUMN IF NOT EXISTS body_html TEXT;
 
 -- One-time copy of the old single Notes field into the thread (as "Earlier
 -- note"). Each row is flagged in the same statement that copies it, so it

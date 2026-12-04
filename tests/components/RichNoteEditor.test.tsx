@@ -58,4 +58,15 @@ describe("RichNoteEditor", () => {
     expect(html).toContain("https://s.co/notes/b.png");
     expect(html.indexOf("a.png")).toBeLessThan(html.indexOf("b.png"));
   });
+
+  it("uploads to the URL it's given (Accounting has its own)", async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 201, json: async () => ({ url: "https://s.co/x.png" }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<RichNoteEditor ariaLabel="New note" uploadUrl="/api/accounting/note-images" onChange={onChange} />);
+    await user.upload(screen.getByLabelText(/choose picture/i), new File([new Uint8Array(10)], "x.png", { type: "image/png" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe("/api/accounting/note-images");
+  });
 });

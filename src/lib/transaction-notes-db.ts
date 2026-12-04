@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ensurePlaidAnnotationColumns } from "@/lib/plaid-sync";
+import { sanitizeNoteHtml } from "@/lib/rich-text";
 import type { WorkOrderNote as Note } from "@/lib/work-order-notes";
 import type { NoteSummary } from "@/lib/work-order-notes-db";
 
@@ -12,16 +13,19 @@ import type { NoteSummary } from "@/lib/work-order-notes-db";
 type RawNote = {
   id: number;
   body: string;
+  body_html?: string | null;
   author_name: string | null;
   author_email: string | null;
   created_at: Date | null;
   edited_at: Date | null;
   emailed_to: string | null;
 };
-const COLS = Prisma.sql`id, body, author_name, author_email, created_at, edited_at, emailed_to`;
+const COLS = Prisma.sql`id, body, body_html, author_name, author_email, created_at, edited_at, emailed_to`;
 const toNote = (r: RawNote): Note => ({
   id: Number(r.id),
   body: r.body,
+  // Cleaned again on the way out, in case a row was written some other way.
+  bodyHtml: r.body_html ? sanitizeNoteHtml(r.body_html) : null,
   authorName: r.author_name ?? "",
   authorEmail: r.author_email ?? "",
   createdAt: r.created_at ? new Date(r.created_at).toISOString() : "",
@@ -48,10 +52,10 @@ export async function transactionNoteAuthor(id: number): Promise<string | null> 
   return rows.length ? (rows[0].author_email ?? "") : null;
 }
 
-export async function updateTransactionNote(id: number, body: string): Promise<Note | null> {
+export async function updateTransactionNote(id: number, body: string, bodyHtml: string | null = null): Promise<Note | null> {
   await ready();
   const rows = await prisma.$queryRaw<RawNote[]>(Prisma.sql`
-    UPDATE transaction_notes SET body = ${body}, edited_at = now() WHERE id = ${id}
+    UPDATE transaction_notes SET body = ${body}, body_html = ${bodyHtml}, edited_at = now() WHERE id = ${id}
     RETURNING ${COLS}`);
   return rows.length ? toNote(rows[0]) : null;
 }
@@ -64,13 +68,14 @@ export async function deleteTransactionNote(id: number): Promise<boolean> {
 export async function addTransactionNote(n: {
   transactionId: string;
   body: string;
+  bodyHtml?: string | null;
   authorEmail: string;
   authorName: string;
 }): Promise<Note> {
   await ready();
   const rows = await prisma.$queryRaw<RawNote[]>(Prisma.sql`
-    INSERT INTO transaction_notes (transaction_id, body, author_email, author_name)
-    VALUES (${n.transactionId}, ${n.body}, ${n.authorEmail}, ${n.authorName})
+    INSERT INTO transaction_notes (transaction_id, body, author_email, author_name, body_html)
+    VALUES (${n.transactionId}, ${n.body}, ${n.authorEmail}, ${n.authorName}, ${n.bodyHtml ?? null})
     RETURNING ${COLS}`);
   return toNote(rows[0]);
 }

@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ensureOwnerDrawTables } from "@/lib/owner-draws-db";
+import { sanitizeNoteHtml } from "@/lib/rich-text";
 import type { WorkOrderNote as Note } from "@/lib/work-order-notes";
 import type { NoteSummary } from "@/lib/work-order-notes-db";
 
@@ -23,6 +24,8 @@ const DDL = [
      edited_at    TIMESTAMPTZ
    )`,
   `CREATE INDEX IF NOT EXISTS owner_draw_notes_portfolio_idx ON owner_draw_notes (portfolio_id, created_at DESC)`,
+  // Rich-text notes (sanitized HTML); `body` keeps a plain-text copy.
+  `ALTER TABLE owner_draw_notes ADD COLUMN IF NOT EXISTS body_html TEXT`,
   // One-time copy of the old single note per row; flagged in the same
   // statement so it never repeats and a deleted note doesn't come back.
   `ALTER TABLE owner_draws ADD COLUMN IF NOT EXISTS note_migrated BOOLEAN NOT NULL DEFAULT false`,
@@ -52,16 +55,19 @@ export function ensureOwnerDrawNotes(): Promise<void> {
 type RawNote = {
   id: number;
   body: string;
+  body_html?: string | null;
   author_name: string | null;
   author_email: string | null;
   created_at: Date | null;
   edited_at: Date | null;
   emailed_to: string | null;
 };
-const COLS = Prisma.sql`id, body, author_name, author_email, created_at, edited_at, emailed_to`;
+const COLS = Prisma.sql`id, body, body_html, author_name, author_email, created_at, edited_at, emailed_to`;
 const toNote = (r: RawNote): Note => ({
   id: Number(r.id),
   body: r.body,
+  // Cleaned again on the way out, in case a row was written some other way.
+  bodyHtml: r.body_html ? sanitizeNoteHtml(r.body_html) : null,
   authorName: r.author_name ?? "",
   authorEmail: r.author_email ?? "",
   createdAt: r.created_at ? new Date(r.created_at).toISOString() : "",
@@ -84,10 +90,10 @@ export async function ownerDrawNoteAuthor(id: number): Promise<string | null> {
   return rows.length ? (rows[0].author_email ?? "") : null;
 }
 
-export async function updateOwnerDrawNote(id: number, body: string): Promise<Note | null> {
+export async function updateOwnerDrawNote(id: number, body: string, bodyHtml: string | null = null): Promise<Note | null> {
   await ensureOwnerDrawNotes();
   const rows = await prisma.$queryRaw<RawNote[]>(Prisma.sql`
-    UPDATE owner_draw_notes SET body = ${body}, edited_at = now() WHERE id = ${id} RETURNING ${COLS}`);
+    UPDATE owner_draw_notes SET body = ${body}, body_html = ${bodyHtml}, edited_at = now() WHERE id = ${id} RETURNING ${COLS}`);
   return rows.length ? toNote(rows[0]) : null;
 }
 
@@ -100,13 +106,14 @@ export async function addOwnerDrawNote(n: {
   portfolioId: string;
   month: string;
   body: string;
+  bodyHtml?: string | null;
   authorEmail: string;
   authorName: string;
 }): Promise<Note> {
   await ensureOwnerDrawNotes();
   const rows = await prisma.$queryRaw<RawNote[]>(Prisma.sql`
-    INSERT INTO owner_draw_notes (portfolio_id, month, body, author_email, author_name)
-    VALUES (${n.portfolioId}, ${n.month}, ${n.body}, ${n.authorEmail}, ${n.authorName})
+    INSERT INTO owner_draw_notes (portfolio_id, month, body, author_email, author_name, body_html)
+    VALUES (${n.portfolioId}, ${n.month}, ${n.body}, ${n.authorEmail}, ${n.authorName}, ${n.bodyHtml ?? null})
     RETURNING ${COLS}`);
   return toNote(rows[0]);
 }

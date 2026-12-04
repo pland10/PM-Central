@@ -15,12 +15,14 @@ import {
   updateOwnerDrawNote,
 } from "@/lib/owner-draw-notes-db";
 import { apiGuard, getAccess } from "@/lib/access/access";
+import { readNoteBody } from "@/lib/rich-text";
 
 // Notes on an owner's draws (Accounting → Owner Draws → Notes), like the Bank
 // Transactions notes. Accounting users only.
 //   GET    ?portfolio=<id>                                  → the owner's notes (all months, newest first) + who can be emailed
 //   POST   { portfolioId, month, name?, body, emailTo? }    → save for that month; email only if emailTo is
 //                                                             given, and only to people with Accounting access
+//   (POST/PATCH may send `bodyHtml` instead of `body` for a rich-text note.)
 //   PATCH  { id, body }                                     → edit (author or an admin)
 //   DELETE ?id=<id>                                         → delete (author or an admin)
 export const dynamic = "force-dynamic";
@@ -63,14 +65,14 @@ export async function PATCH(req: NextRequest) {
   if (deny) return deny;
   const b = await req.json().catch(() => null);
   const id = Number(b?.id);
-  const body = normalizeNoteBody(b?.body);
+  const { body, html } = readNoteBody(b, normalizeNoteBody);
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "Missing note." }, { status: 400 });
   if (!body) return NextResponse.json({ error: "Write a note first." }, { status: 400 });
   try {
     const author = await ownerDrawNoteAuthor(id);
     if (author === null) return NextResponse.json({ error: "Note not found." }, { status: 404 });
     if (!(await canModify(user, author))) return NextResponse.json({ error: "You can only edit your own notes." }, { status: 403 });
-    const note = await updateOwnerDrawNote(id, body);
+    const note = await updateOwnerDrawNote(id, body, html);
     if (!note) return NextResponse.json({ error: "Note not found." }, { status: 404 });
     return NextResponse.json({ note });
   } catch (e) {
@@ -107,7 +109,7 @@ export async function POST(req: NextRequest) {
   const portfolioId = validId(b?.portfolioId) ? b.portfolioId.trim() : "";
   const month = b?.month;
   const name = typeof b?.name === "string" ? b.name.trim().slice(0, 120) : "";
-  const body = normalizeNoteBody(b?.body);
+  const { body, html } = readNoteBody(b, normalizeNoteBody);
   if (!portfolioId || !isMonthKey(month)) return NextResponse.json({ error: "Missing owner or month." }, { status: 400 });
   if (!body) return NextResponse.json({ error: "Write a note first." }, { status: 400 });
 
@@ -118,7 +120,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const author = user?.name || user?.email || "PM Central";
-    const note = await addOwnerDrawNote({ portfolioId, month, body, authorEmail: user?.email ?? "", authorName: author });
+    const note = await addOwnerDrawNote({ portfolioId, month, body, bodyHtml: html, authorEmail: user?.email ?? "", authorName: author });
     if (recipients.length === 0) return NextResponse.json({ note, emailed: false }, { status: 201 });
 
     const mail = ownerDrawNoteEmail({
@@ -126,6 +128,7 @@ export async function POST(req: NextRequest) {
       month,
       author,
       body,
+      bodyHtml: html,
       appUrl: `${req.nextUrl.origin}/accounting/owner-draws?month=${month}`,
     });
     const sent = await sendEmail({ to: recipients, ...mail, replyTo: user?.email ?? undefined });

@@ -1161,6 +1161,8 @@ export function TransactionsTable({
       {notesFor && (
         <NotesPanel
           api="/api/accounting/transaction-notes"
+          rich
+          imageUploadUrl="/api/accounting/note-images"
           listQuery={`txn=${encodeURIComponent(notesFor.transactionId)}`}
           postKey={{ transactionId: notesFor.transactionId }}
           heading={["Notes", notesFor.postedDate, notesFor.accountName].filter(Boolean).join(" · ")}
