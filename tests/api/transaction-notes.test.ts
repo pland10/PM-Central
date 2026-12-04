@@ -124,4 +124,30 @@ describe("transaction notes API", () => {
     expect((await DELETE(req("DELETE", undefined, "?id=5"))).status).toBe(200);
     delete process.env.ACCOUNTING_ALLOWED_EMAILS;
   });
+
+  describe("rich text", () => {
+    it("saves cleaned HTML plus a plain copy", async () => {
+      const res = await POST(req("POST", { transactionId: "t1", bodyHtml: '<p><strong>Receipt</strong><script>x()</script></p><img src="https://s.co/r.jpg">' }));
+      expect(res.status).toBe(201);
+      expect(db.addTransactionNote).toHaveBeenCalledWith(
+        expect.objectContaining({ transactionId: "t1", body: "Receipt\n[picture]", bodyHtml: '<p><strong>Receipt</strong></p><img src="https://s.co/r.jpg" />' })
+      );
+    });
+
+    it("rejects rich text that cleans down to nothing", async () => {
+      expect((await POST(req("POST", { transactionId: "t1", bodyHtml: "<script>x()</script>" }))).status).toBe(400);
+    });
+
+    it("edits with rich text", async () => {
+      vi.mocked(db.transactionNoteAuthor).mockResolvedValue("admin@pmi.com");
+      vi.mocked(db.updateTransactionNote).mockResolvedValue({ ...note, body: "New" });
+      expect((await PATCH(req("PATCH", { id: 5, bodyHtml: "<p><em>New</em></p>" }))).status).toBe(200);
+      expect(db.updateTransactionNote).toHaveBeenCalledWith(5, "New", "<p><em>New</em></p>");
+    });
+
+    it("emails the formatted note", async () => {
+      await POST(req("POST", { transactionId: "t1", bodyHtml: "<p><strong>Code to repairs</strong></p>", emailTo: "bo@pmi.com" }));
+      expect(vi.mocked(sendEmail).mock.calls[0][0].html).toContain("<strong>Code to repairs</strong>");
+    });
+  });
 });

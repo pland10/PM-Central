@@ -16,7 +16,7 @@ import { shrinkForUpload } from "@/lib/photo-shrink-client";
 // before it's saved, so this is never trusted. Default export so NotesPanel
 // can lazy-load it (Tiptap is only downloaded when a notes panel opens).
 
-const UPLOAD_URL = "/api/work-orders/notes/images";
+const DEFAULT_UPLOAD_URL = "/api/work-orders/notes/images";
 
 export function normalizeLink(raw: string): string {
   const s = raw.trim();
@@ -26,10 +26,10 @@ export function normalizeLink(raw: string): string {
   return `https://${s.replace(/^\/+/, "")}`;
 }
 
-async function uploadPicture(file: File): Promise<string> {
+async function uploadPicture(file: File, uploadUrl: string): Promise<string> {
   const fd = new FormData();
   fd.append("image", await shrinkForUpload(file));
-  const res = await fetch(UPLOAD_URL, { method: "POST", body: fd });
+  const res = await fetch(uploadUrl, { method: "POST", body: fd });
   const d = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
   if (!res.ok || !d.url) throw new Error(d.error || `Upload failed (${res.status})`);
   return d.url;
@@ -41,12 +41,14 @@ export default function RichNoteEditor({
   placeholder,
   onChange,
   onBusyChange,
+  uploadUrl = DEFAULT_UPLOAD_URL,
 }: {
   ariaLabel: string;
   initialHtml?: string;
   placeholder?: string;
   onChange: (html: string, text: string) => void;
   onBusyChange?: (busy: boolean) => void; // true while a picture uploads
+  uploadUrl?: string; // where pictures go (each section checks its own access)
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
@@ -63,7 +65,7 @@ export default function RichNoteEditor({
     });
     for (const f of pics) {
       try {
-        const src = await uploadPicture(f);
+        const src = await uploadPicture(f, uploadUrl);
         const ed = editorRef.current;
         if (!ed) continue;
         // Never replace what's selected: a selected picture (a note that starts

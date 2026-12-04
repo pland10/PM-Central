@@ -187,6 +187,9 @@ describe("OwnerDraws", () => {
     await userEvent.click(screen.getByRole("button", { name: "Notes for Grant Holdings" }));
     expect(await screen.findByRole("dialog", { name: "Notes for Grant Holdings" })).toBeInTheDocument();
     expect(String(fetchMock.mock.calls[0][0])).toBe("/api/accounting/owner-draw-notes?portfolio=75");
+    // Rich text, like Maintenance's notes.
+    expect(await screen.findByRole("button", { name: "Bold" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add picture" })).toBeInTheDocument();
   });
 
   it("takes fresh rows from the server after a refresh", () => {

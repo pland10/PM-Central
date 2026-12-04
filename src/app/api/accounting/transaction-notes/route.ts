@@ -15,6 +15,7 @@ import {
   updateTransactionNote,
 } from "@/lib/transaction-notes-db";
 import { apiGuard, getAccess } from "@/lib/access/access";
+import { readNoteBody } from "@/lib/rich-text";
 
 // Notes on a bank/card transaction (Accounting → Bank Transactions → Notes),
 // like the work-order notes. Accounting users only.
@@ -22,6 +23,7 @@ import { apiGuard, getAccess } from "@/lib/access/access";
 //   POST   { transactionId, body, emailTo? }  → save; email only if emailTo is given
 //                                               (one address or a list), and only to
 //                                               people with Accounting access
+//   (POST/PATCH may send `bodyHtml` instead of `body` for a rich-text note.)
 //   PATCH  { id, body }                       → edit a note (author or an admin)
 //   DELETE ?id=<id>                           → delete a note (author or an admin)
 export const dynamic = "force-dynamic";
@@ -69,14 +71,14 @@ export async function PATCH(req: NextRequest) {
   if (deny) return deny;
   const b = await req.json().catch(() => null);
   const id = Number(b?.id);
-  const body = normalizeNoteBody(b?.body);
+  const { body, html } = readNoteBody(b, normalizeNoteBody);
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "Missing note." }, { status: 400 });
   if (!body) return NextResponse.json({ error: "Write a note first." }, { status: 400 });
   try {
     const author = await transactionNoteAuthor(id);
     if (author === null) return NextResponse.json({ error: "Note not found." }, { status: 404 });
     if (!(await canModify(user, author))) return NextResponse.json({ error: "You can only edit your own notes." }, { status: 403 });
-    const note = await updateTransactionNote(id, body);
+    const note = await updateTransactionNote(id, body, html);
     if (!note) return NextResponse.json({ error: "Note not found." }, { status: 404 });
     return NextResponse.json({ note });
   } catch (e) {
@@ -111,7 +113,7 @@ export async function POST(req: NextRequest) {
   if (deny) return deny;
   const b = await req.json().catch(() => null);
   const transactionId = typeof b?.transactionId === "string" ? b.transactionId : "";
-  const body = normalizeNoteBody(b?.body);
+  const { body, html } = readNoteBody(b, normalizeNoteBody);
   if (!transactionId || !body) return NextResponse.json({ error: "Write a note first." }, { status: 400 });
 
   // Only people with Accounting access — never an arbitrary address.
@@ -126,10 +128,10 @@ export async function POST(req: NextRequest) {
     const txn = await transactionForNote(transactionId);
     if (!txn) return NextResponse.json({ error: "Transaction not found." }, { status: 404 });
     const author = user?.name || user?.email || "PM Central";
-    const note = await addTransactionNote({ transactionId, body, authorEmail: user?.email ?? "", authorName: author });
+    const note = await addTransactionNote({ transactionId, body, bodyHtml: html, authorEmail: user?.email ?? "", authorName: author });
     if (recipients.length === 0) return NextResponse.json({ note, emailed: false }, { status: 201 });
 
-    const mail = transactionNoteEmail({ ...txn, author, body, appUrl: `${req.nextUrl.origin}/accounting` });
+    const mail = transactionNoteEmail({ ...txn, author, body, bodyHtml: html, appUrl: `${req.nextUrl.origin}/accounting` });
     const sent = await sendEmail({ to: recipients, ...mail, replyTo: user?.email ?? undefined });
     if (!sent.ok) return NextResponse.json({ note, emailed: false, emailError: sent.error }, { status: 201 });
     const emailedTo = recipients.join(", ");
