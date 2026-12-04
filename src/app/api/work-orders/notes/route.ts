@@ -10,19 +10,9 @@ import { pendingNumber, resolveWorkOrderId } from "@/lib/created-work-orders";
 import { getTech } from "@/lib/work-order-tech-db";
 import { notifyWorkOrderNote } from "@/lib/notify-wo-updated";
 import { apiGuard, getAccess } from "@/lib/access/access";
-import { htmlToPlain, sanitizeNoteHtml } from "@/lib/rich-text";
+import { readNoteBody } from "@/lib/rich-text";
 
-// The note from a request: rich text (`bodyHtml`, sanitized here — never trust
-// the browser's HTML) wins over plain `body`. `body` is always the plain-text
-// copy (list previews, search, tech pings); `html` is null for plain notes.
-function readBody(b: { body?: unknown; bodyHtml?: unknown } | null): { body: string | null; html: string | null } {
-  if (typeof b?.bodyHtml === "string") {
-    const html = sanitizeNoteHtml(b.bodyHtml);
-    const body = normalizeNoteBody(htmlToPlain(html));
-    return body ? { body, html } : { body: null, html: null };
-  }
-  return { body: normalizeNoteBody(b?.body), html: null };
-}
+const readBody = (b: { body?: unknown; bodyHtml?: unknown } | null) => readNoteBody(b, normalizeNoteBody);
 
 // Work-order notes (Work Orders list → Notes). Any signed-in user.
 //   GET    ?wo=<id>                     → notes (newest first) + who can be emailed

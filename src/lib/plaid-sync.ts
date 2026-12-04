@@ -66,6 +66,8 @@ const ANNOTATION_DDL = [
      edited_at      TIMESTAMPTZ
    )`,
   `CREATE INDEX IF NOT EXISTS transaction_notes_txn_idx ON transaction_notes (transaction_id, created_at DESC)`,
+  // Rich-text notes (sanitized HTML); `body` keeps a plain-text copy.
+  `ALTER TABLE transaction_notes ADD COLUMN IF NOT EXISTS body_html TEXT`,
   // Split lines (Bank Transactions → Split): a charge divided into lines that
   // each carry their own amount + annotations (src/lib/transaction-splits.ts).
   // While a charge has lines, they're its annotations; the header's own

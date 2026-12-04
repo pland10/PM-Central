@@ -359,6 +359,8 @@ export function OwnerDraws({
       {notesFor && (
         <NotesPanel
           api="/api/accounting/owner-draw-notes"
+          rich
+          imageUploadUrl="/api/accounting/note-images"
           listQuery={`portfolio=${encodeURIComponent(notesFor.portfolioId)}`}
           postKey={{ portfolioId: notesFor.portfolioId, month, name: notesFor.name }}
           heading={`Notes · Owner draws · ${monthLabel(month)}`}

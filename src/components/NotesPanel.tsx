@@ -42,6 +42,7 @@ export function NotesPanel({
   onAdded,
   onChanged,
   rich = false,
+  imageUploadUrl,
 }: {
   api: string;
   listQuery: string; // e.g. "wo=abc" / "txn=t1"
@@ -56,6 +57,7 @@ export function NotesPanel({
   // empty) and count, so the list's Notes cell can stay in sync.
   onChanged?: (latest: WorkOrderNote | null, count: number) => void;
   rich?: boolean;
+  imageUploadUrl?: string; // rich mode: where pictures upload (default: Maintenance)
 }) {
   const [notes, setNotes] = useState<WorkOrderNote[] | null>(null);
   const [staff, setStaff] = useState<StaffMember[]>([]);
@@ -205,6 +207,7 @@ export function NotesPanel({
                   ariaLabel="New note"
                   placeholder={placeholder}
                   onBusyChange={setUploading}
+                  uploadUrl={imageUploadUrl}
                   onChange={(html, text) => {
                     setBodyHtml(html);
                     setBody(text);
@@ -268,6 +271,7 @@ export function NotesPanel({
                           ariaLabel="Edit note"
                           initialHtml={n.bodyHtml ?? plainToHtml(n.body)}
                           onBusyChange={setUploading}
+                  uploadUrl={imageUploadUrl}
                           onChange={(html, text) => setEditing({ id: n.id, text, html })}
                         />
                       </Suspense>

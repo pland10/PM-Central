@@ -69,6 +69,7 @@ describe("owner draw notes API", () => {
       portfolioId: "75",
       month: "2026-11",
       body: "hi",
+      bodyHtml: null,
       authorEmail: "admin@pmi.com",
       authorName: "Ann Admin",
     });
@@ -107,5 +108,27 @@ describe("owner draw notes API", () => {
     vi.mocked(getCurrentUser).mockResolvedValue(coord as never);
     expect((await PATCH(req("PATCH", { id: 5, body: "x" }))).status).toBe(403);
     expect((await DELETE(req("DELETE", undefined, "?id=5"))).status).toBe(403);
+  });
+
+  describe("rich text", () => {
+    it("saves cleaned HTML plus a plain copy", async () => {
+      const res = await POST(req("POST", { portfolioId: "75", month: "2026-11", bodyHtml: '<p>Paid <a href="https://bank.com/x">here</a></p>' }));
+      expect(res.status).toBe(201);
+      expect(db.addOwnerDrawNote).toHaveBeenCalledWith(
+        expect.objectContaining({ body: "Paid here", bodyHtml: '<p>Paid <a href="https://bank.com/x" target="_blank" rel="noopener noreferrer">here</a></p>' })
+      );
+    });
+
+    it("edits with rich text", async () => {
+      vi.mocked(db.ownerDrawNoteAuthor).mockResolvedValue("admin@pmi.com");
+      vi.mocked(db.updateOwnerDrawNote).mockResolvedValue({ ...note, body: "New" });
+      expect((await PATCH(req("PATCH", { id: 5, bodyHtml: "<p><u>New</u></p>" }))).status).toBe(200);
+      expect(db.updateOwnerDrawNote).toHaveBeenCalledWith(5, "New", "<p><u>New</u></p>");
+    });
+
+    it("emails the formatted note", async () => {
+      await POST(req("POST", { portfolioId: "75", month: "2026-11", bodyHtml: "<ul><li>first half</li></ul>", emailTo: ["jr@pmi.com"] }));
+      expect(vi.mocked(sendEmail).mock.calls[0][0].html).toContain("<li>first half</li>");
+    });
   });
 });

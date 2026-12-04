@@ -49,3 +49,31 @@ export function htmlToPlain(html: string): string {
     .join("\n")
     .trim();
 }
+
+// The note from a POST/PATCH body: rich text (`bodyHtml`, cleaned here) wins
+// over plain `body`. `body` is always the plain-text copy (list previews,
+// search); `html` is null for a plain note. `normalize` trims/caps the plain text.
+export function readNoteBody(
+  b: { body?: unknown; bodyHtml?: unknown } | null,
+  normalize: (input: unknown) => string | null
+): { body: string | null; html: string | null } {
+  if (typeof b?.bodyHtml === "string") {
+    const html = sanitizeNoteHtml(b.bodyHtml);
+    const body = normalize(htmlToPlain(html));
+    return body ? { body, html } : { body: null, html: null };
+  }
+  return { body: normalize(b?.body), html: null };
+}
+
+const escText = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+// A note's body for an email: the sanitized HTML with pictures kept inside the
+// message width, or the plain text with line breaks.
+export function noteEmailBody(body: string, html?: string | null): string {
+  if (!html) return escText(body).replace(/\n/g, "<br>");
+  return html
+    .replace(/<img /g, '<img style="max-width:100%;height:auto;border-radius:4px" ')
+    .replace(/<p><\/p>/g, "<br>")
+    .replace(/<p>/g, '<p style="margin:0 0 6px">');
+}
