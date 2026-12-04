@@ -195,7 +195,7 @@ describe("Schedule from the Work orders tab", () => {
 
 describe("Scheduled column on the Work orders tab", () => {
   const headers = () => screen.getAllByRole("columnheader").map((h) => h.textContent?.trim() ?? "");
-  const next = { "101": { startAt: "2026-12-04T14:00:00.000Z", endAt: "2026-12-04T16:00:00.000Z", assignees: ["ari@pmi.com"], more: 1 } };
+  const next = { "101": { id: 7, startAt: "2026-12-04T14:00:00.000Z", endAt: "2026-12-04T16:00:00.000Z", assignees: ["ari@pmi.com"], note: "gate code 1234", more: 1 } };
 
   it("shows each work order's next visit, left of Last activity", () => {
     render(<MaintenanceView rows={rows} now={NOW} schedule={{ canEdit: false, staff, next }} />);
@@ -223,6 +223,27 @@ describe("Scheduled column on the Work orders tab", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     const row = screen.getByText("Gutters").closest("tr")!;
     expect(await within(row).findByText("Sat, Dec 5 · 8:30 AM")).toBeInTheDocument();
+  });
+
+  it("clicking a scheduled time opens that visit for editing (PATCH)", async () => {
+    const user = userEvent.setup();
+    render(<MaintenanceView rows={rows} now={NOW} schedule={{ canEdit: true, staff, next }} />);
+    const row = screen.getByText("No heat").closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: /Edit scheduled visit for WO #101/ }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("combobox", { name: /work order/i })).toHaveValue("101");
+    expect(within(dialog).getByDisplayValue("gate code 1234")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    const patch = fetchMock.mock.calls.find((c) => c[1]?.method === "PATCH")!;
+    expect(patch).toBeTruthy();
+    expect(JSON.parse(patch[1].body)).toMatchObject({ id: 7, woId: "101" });
+  });
+
+  it("scheduled times are plain text for view-only people", () => {
+    render(<MaintenanceView rows={rows} now={NOW} schedule={{ canEdit: false, staff, next }} />);
+    const row = screen.getByText("No heat").closest("tr")!;
+    expect(within(row).queryByRole("button", { name: /Edit scheduled visit/ })).not.toBeInTheDocument();
+    expect(within(row).getByText("Fri, Dec 4 · 9:00 AM")).toBeInTheDocument();
   });
 
   it("the table has a Columns button for hiding columns", () => {
