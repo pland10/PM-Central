@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OwnerDraws } from "@/app/(app)/accounting/owner-draws/OwnerDraws";
 import { buildDrawRows, type DrawRecord } from "@/lib/owner-draws";
+import type { DrawPayment } from "@/lib/owner-draw-payments";
 
 const push = vi.fn();
 const refresh = vi.fn();
@@ -104,6 +105,44 @@ describe("OwnerDraws", () => {
     await userEvent.click(screen.getByRole("button", { name: "2 bills" }));
     expect(screen.getByText("Pest Control")).toBeInTheDocument();
     expect(screen.getByText("Mgt Fee")).toBeInTheDocument();
+  });
+
+  it("shows the payments received for the month, each cleared or pending", async () => {
+    const pay = (o: Partial<DrawPayment>): DrawPayment => ({
+      id: "rvpay_1",
+      kind: "rent",
+      payer: "Jane Renter",
+      property: "12 Oak Ave",
+      amount: 1500,
+      datePosted: "2026-11-01",
+      status: "cleared",
+      clearDate: "2026-11-04",
+      expectedClear: null,
+      returnDate: null,
+      ...o,
+    });
+    view({
+      payments: {
+        "75": [
+          pay({}),
+          pay({ id: "rvpay_2", payer: "Sam Renter", amount: 900, datePosted: "2026-11-20", status: "pending", clearDate: null, expectedClear: "2026-11-25" }),
+        ],
+      },
+    });
+    // Only owners with payments get the link.
+    expect(within(rowOf("Able Trust")).queryByRole("button", { name: /payment/ })).not.toBeInTheDocument();
+    await userEvent.click(within(rowOf("Grant Holdings")).getByRole("button", { name: "2 payments" }));
+    const list = screen.getByRole("list", { name: "Payments for Grant Holdings" });
+    expect(within(list).getByText(/Jane Renter/)).toBeInTheDocument();
+    expect(within(list).getByText("Cleared Nov 4")).toBeInTheDocument();
+    expect(within(list).getByText(/Sam Renter/)).toBeInTheDocument();
+    expect(within(list).getByText("Pending · clears ~Nov 25")).toBeInTheDocument();
+    expect(screen.getByText(/Cleared \$1,500\.00 · Pending \$900\.00/)).toBeInTheDocument();
+  });
+
+  it("no payments link without access to tenant payments", () => {
+    view(); // payments not passed
+    expect(screen.queryByRole("button", { name: /payments?$/ })).not.toBeInTheDocument();
   });
 
   it("approves with the amount on screen, and marks paid", async () => {
