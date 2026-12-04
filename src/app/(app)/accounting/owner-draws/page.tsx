@@ -7,7 +7,8 @@ import { ownerDrawNoteSummaries } from "@/lib/owner-draw-notes-db";
 import { AccountingTabs } from "../AccountingTabs";
 import { LiveStatus } from "./LiveStatus";
 import { OwnerDraws } from "./OwnerDraws";
-import { requireAccess, getAccess } from "@/lib/access/access";
+import { requireAccess, getAccess, getDataView } from "@/lib/access/access";
+import { loadDrawPayments } from "@/lib/owner-draw-payments-db";
 
 // Accounting → Owner Draws: the monthly owner payout sheet. Balance, reserve
 // and unpaid bills come live from Rentvine for the current month (editable per
@@ -25,13 +26,18 @@ export default async function OwnerDrawsPage({ searchParams }: { searchParams: P
   const asked = params.month;
   const month = isMonthKey(asked) && asked <= thisMonth ? asked : thisMonth;
   const isCurrent = month === thisMonth;
+  // Payments received per owner (tenant money: only for people who may see it).
+  const dataView = await getDataView();
 
-  const [live, records, previous, savedMonths, noteSummaries] = await Promise.all([
+  const [live, records, previous, savedMonths, noteSummaries, payments] = await Promise.all([
     isCurrent ? loadOwnerDrawData(undefined, { fresh: params.refresh === "1" }) : Promise.resolve(null),
     listDrawRecords(month),
     listDrawRecords(prevMonthKey(month)),
     listDrawMonths(),
     ownerDrawNoteSummaries(),
+    dataView.tenantMoney
+      ? loadDrawPayments(month, { includeOlderPending: isCurrent, tenantNames: dataView.tenantNames })
+      : Promise.resolve(undefined),
   ]);
 
   const rows = buildDrawRows({
@@ -65,6 +71,7 @@ export default async function OwnerDrawsPage({ searchParams }: { searchParams: P
         canApprove={(await getAccess()).can("accounting.approve", "edit")}
         rentvineAccount={rentvineAccount}
         noteSummaries={noteSummaries}
+        payments={payments}
       />
     </div>
   );

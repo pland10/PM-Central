@@ -7,6 +7,7 @@ import { applyRecord, monthLabel, round2, type DrawRecord, type DrawRow } from "
 import type { NoteSummary } from "@/lib/work-order-notes-db";
 import { NotesCell } from "@/app/(app)/work-orders/NotesCell";
 import { NotesPanel } from "@/components/NotesPanel";
+import { paymentDay, paymentStatus, paymentTotals, type DrawPayment } from "@/lib/owner-draw-payments";
 
 // Accounting → Owner Draws table (replaces the monthly Owner Draws sheet).
 // Balance / Reserve / Unpaid bills come from Rentvine and can be edited for the
@@ -37,6 +38,7 @@ export function OwnerDraws({
   canApprove,
   rentvineAccount,
   noteSummaries = {},
+  payments,
 }: {
   month: string;
   months: string[];
@@ -45,6 +47,9 @@ export function OwnerDraws({
   canApprove: boolean;
   rentvineAccount: string;
   noteSummaries?: Record<string, NoteSummary>; // notes thread per owner: count + latest
+  // Payments received this month per owner, cleared or pending. Absent = the
+  // viewer can't see tenant payments (no link at all).
+  payments?: Record<string, DrawPayment[]>;
 }) {
   const router = useRouter();
   const [rows, setRows] = useState(initialRows);
@@ -57,6 +62,7 @@ export function OwnerDraws({
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [openPay, setOpenPay] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [notes, setNotes] = useState(noteSummaries);
@@ -250,6 +256,15 @@ export function OwnerDraws({
                             Held {formatCurrencyCents(r.lastReserveLoweredBy)} less last month
                           </div>
                         )}
+                        {f === "balance" && (payments?.[r.portfolioId]?.length ?? 0) > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setOpenPay((o) => ({ ...o, [r.portfolioId]: !o[r.portfolioId] }))}
+                            className="mt-0.5 block w-full text-right text-xs text-brand-600 hover:underline"
+                          >
+                            {payments![r.portfolioId].length} {payments![r.portfolioId].length === 1 ? "payment" : "payments"}
+                          </button>
+                        )}
                         {f === "unpaid" && r.bills.length > 0 && (
                           <button
                             type="button"
@@ -309,6 +324,9 @@ export function OwnerDraws({
                       />
                     </td>
                   </tr>
+                  {openPay[r.portfolioId] && payments?.[r.portfolioId] && (
+                    <PaymentsRow name={r.name} list={payments[r.portfolioId]} />
+                  )}
                   {open[r.portfolioId] && (
                     <tr className="bg-slate-50">
                       <td />
@@ -407,5 +425,45 @@ function AmountInput({
         edited ? "border-amber-400 bg-amber-50" : "border-slate-200"
       }`}
     />
+  );
+}
+
+const TONE = {
+  green: "bg-emerald-100 text-emerald-800",
+  amber: "bg-amber-100 text-amber-800",
+  red: "bg-red-100 text-red-700",
+  slate: "bg-slate-100 text-slate-600",
+} as const;
+
+// The payments behind a "N payments" link: when, who, which property, how
+// much, and whether it has cleared.
+function PaymentsRow({ name, list }: { name: string; list: DrawPayment[] }) {
+  const t = paymentTotals(list);
+  return (
+    <tr className="bg-slate-50">
+      <td />
+      <td colSpan={7} className="px-3 py-2">
+        <div className="mb-1 text-xs font-medium text-slate-600">
+          Cleared {formatCurrencyCents(t.cleared)} · Pending {formatCurrencyCents(t.pending)}
+        </div>
+        <ul aria-label={`Payments for ${name}`} className="space-y-1 text-xs text-slate-600">
+          {list.map((p) => {
+            const st = paymentStatus(p);
+            return (
+              <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                <span className="w-12 shrink-0 tabular-nums text-slate-500">{p.datePosted ? paymentDay(p.datePosted) : ""}</span>
+                <span className="min-w-[8rem] flex-1">
+                  {p.payer ?? (p.kind === "owner" ? "Owner" : "Tenant")}
+                  {p.kind === "owner" && <span className="ml-1 text-slate-400">(owner contribution)</span>}
+                  {p.property && <span className="ml-1 text-slate-400">· {p.property}</span>}
+                </span>
+                <span className="w-24 text-right tabular-nums">{formatCurrencyCents(p.amount)}</span>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${TONE[st.tone]}`}>{st.label}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </td>
+    </tr>
   );
 }
