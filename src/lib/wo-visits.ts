@@ -104,14 +104,15 @@ export function timeLabel(iso: string): string {
 
 // The Work orders tab's "Scheduled" column: each work order's next visit (the
 // earliest one that hasn't ended) and how many more come after it.
-export type NextVisit = { startAt: string; endAt: string; assignees: string[]; more: number };
+// `id` + `note` so the Work orders tab can open this visit for editing.
+export type NextVisit = { id: number; startAt: string; endAt: string; assignees: string[]; note: string; more: number };
 export function nextVisitByWo(visits: Visit[], now: number): Record<string, NextVisit> {
   const out: Record<string, NextVisit> = {};
   const upcoming = visits.filter((v) => Date.parse(v.endAt) > now).sort((a, b) => a.startAt.localeCompare(b.startAt));
   for (const v of upcoming) {
     const cur = out[v.woId];
     if (cur) cur.more++;
-    else out[v.woId] = { startAt: v.startAt, endAt: v.endAt, assignees: v.assignees, more: 0 };
+    else out[v.woId] = { id: v.id, startAt: v.startAt, endAt: v.endAt, assignees: v.assignees, note: v.note, more: 0 };
   }
   return out;
 }
