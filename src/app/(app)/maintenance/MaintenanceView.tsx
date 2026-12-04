@@ -19,7 +19,7 @@ import { NotesCell } from "../work-orders/NotesCell";
 import { WorkOrderNotes } from "../work-orders/WorkOrderNotes";
 import { SyncingBadge } from "@/components/SyncingBadge";
 import { VisitForm, WorkOrderCalendar, newDraft, type Draft } from "./WorkOrderCalendar";
-import { etDateOf, whenLabel, type NextVisit } from "@/lib/wo-visits";
+import { etDateOf, etTimeOf, whenLabel, type NextVisit } from "@/lib/wo-visits";
 
 // The new Maintenance screen (FEATURE_MAINTENANCE): KPI tiles up top, the
 // full work-order list below. Layout
@@ -351,14 +351,40 @@ export function MaintenanceView({
             render: (r: WorkOrderRow) => {
               const n = next[r.id];
               if (!n) return <span className="text-slate-300">—</span>;
-              return (
-                <div className="whitespace-nowrap text-xs leading-snug">
-                  <div className="font-medium text-slate-700">{whenLabel(n.startAt)}</div>
+              const body = (
+                <>
+                  <div className="font-medium">{whenLabel(n.startAt)}</div>
                   <div className="text-[11px] text-slate-500">
                     {n.assignees.map(personName).join(", ")}
                     {n.more > 0 && <span className="ml-1 text-slate-400">+{n.more} more</span>}
                   </div>
-                </div>
+                </>
+              );
+              // The scheduled time is a link that edits that visit; "📅 Schedule"
+              // adds another (a work order can have more than one visit).
+              if (!schedule?.canEdit) return <div className="whitespace-nowrap text-xs leading-snug text-slate-700">{body}</div>;
+              return (
+                <button
+                  type="button"
+                  aria-label={`Edit scheduled visit for WO #${r.number}`}
+                  title="Edit this scheduled visit"
+                  onClick={() => {
+                    setScheduled("");
+                    setScheduling({
+                      id: n.id,
+                      woId: r.id,
+                      woNumber: r.number,
+                      assignees: n.assignees,
+                      date: etDateOf(n.startAt),
+                      start: etTimeOf(n.startAt),
+                      end: etTimeOf(n.endAt),
+                      note: n.note,
+                    });
+                  }}
+                  className="whitespace-nowrap text-left text-xs leading-snug text-brand-700 hover:underline"
+                >
+                  {body}
+                </button>
               );
             },
           } satisfies Column<WorkOrderRow>,

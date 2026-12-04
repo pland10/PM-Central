@@ -107,8 +107,8 @@ describe("nextVisitByWo (the Scheduled column)", () => {
       ],
       now
     );
-    expect(next.wo1).toMatchObject({ startAt: "2026-12-04T14:00:00Z", assignees: ["b@x.com"], more: 1 });
-    expect(next.wo2).toMatchObject({ startAt: "2026-12-03T14:00:00Z", more: 0 });
+    expect(next.wo1).toMatchObject({ id: 3, startAt: "2026-12-04T14:00:00Z", assignees: ["b@x.com"], more: 1 });
+    expect(next.wo2).toMatchObject({ id: 4, startAt: "2026-12-03T14:00:00Z", more: 0 });
   });
 
   it("labels the time in New York", () => {
