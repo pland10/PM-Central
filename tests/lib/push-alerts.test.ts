@@ -119,6 +119,18 @@ describe("runPushAlerts — sync failures", () => {
     expect(deps2.sendPush).not.toHaveBeenCalled();
   });
 
+  it("says when it last ran in New York time", async () => {
+    const deps = makeDeps({
+      returnedPayments: vi.fn(async () => []),
+      attentionWorkOrders: vi.fn(async () => []),
+      staleSyncs: vi.fn(async () => [{ ...STALE[0], lastRun: "2026-12-05T03:07:00Z" }]),
+      recipientsFor: vi.fn(async (c: string) => (c === "sync_failure" ? ["admin@pmi.com"] : [])),
+    });
+    await runPushAlerts(deps);
+    const [, payload] = vi.mocked(deps.sendPush).mock.calls[0];
+    expect(payload.body).toContain("since Dec 4, 10:07 PM");
+  });
+
   it("re-arms once a stale sync recovers (key pruned)", async () => {
     const deps = makeDeps({
       loadSentIds: vi.fn(async () => ["sync:payments"]),
