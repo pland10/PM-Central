@@ -20,6 +20,7 @@ import type {
   StaleSync,
 } from "@/lib/push-alerts";
 import { emailsWithAccess } from "@/lib/access/who-can";
+import { isSyncStale } from "@/lib/sync-freshness";
 
 // Real dependencies for runPushAlerts: Neon for the returned payments, new/urgent
 // work orders (reusing the dashboard's attention logic), stale syncs, assigned
@@ -29,8 +30,6 @@ import { emailsWithAccess } from "@/lib/access/who-can";
 
 const RETURNED_WINDOW_DAYS = 7; // how far back a returned payment can still alert
 const WO_WINDOW_HOURS = 72; // "new" work-order window (matches the dashboard)
-const STALE_HOURLY_H = 6; // an hourly-tier sync is "stale" after this many hours
-const STALE_DAILY_H = 30; // a daily-tier sync is "stale" after this many hours (matches the health check)
 const CALENDAR_ALERT_HOUR_ET = 7; // calendar "due today" alerts go out from 7am Eastern
 
 let table: Promise<void> | null = null;
@@ -115,8 +114,8 @@ export function livePushAlertDeps(): PushAlertDeps {
           const runs = s.jobs.map((j) => map[j]?.last_run_at ?? null).filter((d): d is Date => d != null);
           if (!runs.length) continue;
           const oldest = runs.reduce((a, b) => (a.getTime() < b.getTime() ? a : b));
-          const limitH = s.tier === "daily" ? STALE_DAILY_H : STALE_HOURLY_H;
-          if (now - oldest.getTime() > limitH * 3_600_000) {
+          // Hourly: 6 daytime hours (the overnight pause doesn't count); daily: 30h.
+          if (isSyncStale(s.tier, oldest.getTime(), now)) {
             out.push({ id: s.id, label: s.label, cadence: s.cadence, lastRun: oldest.toISOString() });
           }
         }

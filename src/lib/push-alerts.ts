@@ -146,7 +146,7 @@ export async function runPushAlerts(deps: PushAlertDeps): Promise<PushAlertResul
     const to = await deps.recipientsFor("sync_failure");
     if (to.length) {
       for (const { key, s } of newSync) {
-        const since = s.lastRun ? ` since ${new Date(s.lastRun).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "";
+        const since = s.lastRun ? ` since ${new Date(s.lastRun).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })}` : "";
         if (await sendSafe(deps, to, { title: "Sync problem", body: `${s.label} hasn't updated${since} (expected ${s.cadence.toLowerCase()}).`, url: "/admin/data", tag: key })) sync++;
       }
     }
