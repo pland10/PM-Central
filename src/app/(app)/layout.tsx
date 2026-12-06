@@ -21,7 +21,7 @@ import { appVersion } from "@/config/version";
 import { PmCentralMark, PM_CENTRAL_NAME } from "@/components/PmCentralMark";
 import { PageTitle } from "@/components/PageTitle";
 import { initialsOf } from "@/lib/header";
-import { NAV_ITEMS } from "@/components/nav-items";
+import { ADMIN_NAV_ITEMS, NAV_ITEMS } from "@/components/nav-items";
 import { reconcileMenu } from "@/lib/menu-layout";
 import { getSavedMenu } from "@/lib/menu-layout-db";
 
@@ -37,7 +37,7 @@ const navByFeature = Object.fromEntries(nav.map((i) => [i.feature, i])) as Recor
 
 type NavEntry = { item: FeatureKey } | { heading: string; items: FeatureKey[] };
 
-function NavLink({ item }: { item: (typeof nav)[number] }) {
+function NavLink({ item }: { item: { href: string; label: string; icon: React.ReactNode } }) {
   return (
     <Link
       href={item.href}
@@ -97,21 +97,36 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/admin/menu", label: "Menu" },
   ];
 
-  // Same visible nav the desktop sidebar renders, flattened for the mobile drawer.
+  // The Admin section (pinned at the bottom of both menus).
+  const adminItems = ADMIN_NAV_ITEMS.filter((a) =>
+    a.need === "admin" ? access.can("admin") : access.can("admin.access", "edit")
+  );
+
+  // Same visible nav the desktop sidebar renders, for the mobile drawer —
+  // groups fold the same way and share the remembered open/closed state.
   const mobileSections = navLayout
     .map((entry): MobileNavSection | null => {
       if ("item" in entry) {
         const it = navByFeature[entry.item];
         if (!it || !canSee(it.feature)) return null;
-        return { heading: null, items: [{ href: it.href, label: it.label, icon: it.icon }] };
+        return { id: null, heading: null, open: true, items: [{ href: it.href, label: it.label, icon: it.icon }] };
       }
       const items = entry.items
         .map((f) => navByFeature[f])
         .filter((it) => it && canSee(it.feature))
         .map((it) => ({ href: it.href, label: it.label, icon: it.icon }));
-      return items.length ? { heading: entry.heading, items } : null;
+      const id = sectionId(entry.heading);
+      return items.length ? { id, heading: entry.heading, open: sectionOpen(entry.heading), items } : null;
     })
     .filter((s): s is MobileNavSection => s !== null);
+  if (adminItems.length) {
+    mobileSections.push({
+      id: sectionId("Admin"),
+      heading: "Admin",
+      open: sectionOpen("Admin"),
+      items: adminItems.map(({ href, label, icon }) => ({ href, label, icon })),
+    });
+  }
 
   return (
     <div className="flex h-screen overflow-hidden">
@@ -170,256 +185,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {/* Notifications and Management are regular menu items now (Admin → Menu);
               only the Admin section stays pinned at the bottom (NavSection draws its
               own divider line). */}
-          {(access.can("admin") || access.can("admin.access", "edit")) && (
+          {adminItems.length > 0 && (
             <NavSection id={sectionId("Admin")} heading="Admin" initialOpen={sectionOpen("Admin")}>
-              {access.can("admin") && (
-                <>
-              <Link
-                href="/admin/data"
-                title="Data sources"
-                aria-label="Data sources"
-                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0"
-                  style={{ color: BRAND.colors.primary }}
-                  aria-hidden="true"
-                >
-                  <ellipse cx="12" cy="5" rx="9" ry="3" />
-                  <path d="M3 5v14a9 3 0 0 0 18 0V5" />
-                  <path d="M3 12a9 3 0 0 0 18 0" />
-                </svg>
-                <span className="nav-label">Data sources</span>
-              </Link>
-              <Link
-                href="/admin/transaction-filters"
-                title="Transaction filters"
-                aria-label="Transaction filters"
-                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0"
-                  style={{ color: BRAND.colors.primary }}
-                  aria-hidden="true"
-                >
-                  <path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" />
-                </svg>
-                <span className="nav-label">Transaction filters</span>
-              </Link>
-              <Link
-                href="/admin/transaction-categories"
-                title="Transaction categories"
-                aria-label="Transaction categories"
-                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0"
-                  style={{ color: BRAND.colors.primary }}
-                  aria-hidden="true"
-                >
-                  <path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42z" />
-                  <circle cx="7" cy="7" r="1.5" />
-                </svg>
-                <span className="nav-label">Transaction categories</span>
-              </Link>
-              <Link
-                href="/admin/preventive"
-                title="Preventive maintenance"
-                aria-label="Preventive maintenance"
-                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0"
-                  style={{ color: BRAND.colors.primary }}
-                  aria-hidden="true"
-                >
-                  <path d="M3 3v18h18" />
-                  <path d="M18.7 8a4 4 0 0 0-5.7 5.7l-8 8" />
-                  <circle cx="18" cy="7" r="1" />
-                </svg>
-                <span className="nav-label">Preventive maintenance</span>
-              </Link>
-              <Link
-                href="/admin/meeting-topics"
-                title="Meeting topics"
-                aria-label="Meeting topics"
-                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0"
-                  style={{ color: BRAND.colors.primary }}
-                  aria-hidden="true"
-                >
-                  <path d="M8 6h13M8 12h13M8 18h13" />
-                  <path d="M3 6h.01M3 12h.01M3 18h.01" />
-                </svg>
-                <span className="nav-label">Meeting topics</span>
-              </Link>
-              <Link
-                href="/admin/property-order"
-                title="Property order"
-                aria-label="Property order"
-                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0"
-                  style={{ color: BRAND.colors.primary }}
-                  aria-hidden="true"
-                >
-                  <path d="M3 6h.01M3 12h.01M3 18h.01" />
-                  <path d="M8 6h13M8 12h9M8 18h13" />
-                  <path d="M16 15l2 2 2-2" />
-                </svg>
-                <span className="nav-label">Property order</span>
-              </Link>
-              <Link
-                href="/admin/reminder-template"
-                title="Rent reminder email"
-                aria-label="Rent reminder email"
-                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0"
-                  style={{ color: BRAND.colors.primary }}
-                  aria-hidden="true"
-                >
-                  <rect x="2" y="4" width="20" height="16" rx="2" />
-                  <path d="m22 7-10 5L2 7" />
-                </svg>
-                <span className="nav-label">Rent reminder email</span>
-              </Link>
-              <Link
-                href="/admin/rent-deposit-email"
-                title="Rent deposit email"
-                aria-label="Rent deposit email"
-                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0"
-                  style={{ color: BRAND.colors.primary }}
-                  aria-hidden="true"
-                >
-                  <rect x="2" y="6" width="20" height="12" rx="2" />
-                  <circle cx="12" cy="12" r="2" />
-                  <path d="M6 12h.01M18 12h.01" />
-                </svg>
-                <span className="nav-label">Rent deposit email</span>
-              </Link>
-              <Link
-                href="/admin/menu"
-                title="Menu"
-                aria-label="Menu"
-                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0"
-                  style={{ color: BRAND.colors.primary }}
-                  aria-hidden="true"
-                >
-                  <path d="M4 6h16M4 12h10M4 18h16" />
-                </svg>
-                <span className="nav-label">Menu</span>
-              </Link>
-                </>
-              )}
-              {access.can("admin.access", "edit") && (
-              <Link
-                href="/admin/access"
-                title="Access"
-                aria-label="Access"
-                className="flex items-center gap-2.5 rounded-md px-3 py-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0"
-                  style={{ color: BRAND.colors.primary }}
-                  aria-hidden="true"
-                >
-                  <rect x="4" y="11" width="16" height="10" rx="2" />
-                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                </svg>
-                <span className="nav-label">Access</span>
-              </Link>
-              )}
+              {adminItems.map((it) => (
+                <NavLink key={it.href} item={it} />
+              ))}
             </NavSection>
           )}
         </nav>
@@ -440,7 +210,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           }
         >
           <div className="flex min-w-0 items-center gap-3">
-            <MobileNav sections={mobileSections} isAdmin={access.can("admin")} version={appVersion()} light />
+            <MobileNav sections={mobileSections} version={appVersion()} light />
             {ENV_INDICATOR && (
               <span
                 className="rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider"

@@ -225,3 +225,122 @@ export const NAV_ITEMS: { href: string; label: string; feature: FeatureKey; icon
     ),
   },
 ];
+
+
+// Admin pages, pinned in their own "Admin" section at the bottom of the menu
+// (desktop sidebar and mobile drawer). `need`: "admin" = admins; "accessEdit" =
+// whoever may edit Admin → Access.
+export const ADMIN_NAV_ITEMS: { href: string; label: string; need: "admin" | "accessEdit"; icon: React.ReactNode }[] = [
+  {
+    href: "/admin/data",
+    label: "Data sources",
+    need: "admin",
+    icon: (
+      <>
+        <ellipse cx="12" cy="5" rx="9" ry="3" />
+        <path d="M3 5v14a9 3 0 0 0 18 0V5" />
+        <path d="M3 12a9 3 0 0 0 18 0" />
+      </>
+    ),
+  },
+  {
+    href: "/admin/transaction-filters",
+    label: "Transaction filters",
+    need: "admin",
+    icon: (
+      <>
+        <path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" />
+      </>
+    ),
+  },
+  {
+    href: "/admin/transaction-categories",
+    label: "Transaction categories",
+    need: "admin",
+    icon: (
+      <>
+        <path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42z" />
+        <circle cx="7" cy="7" r="1.5" />
+      </>
+    ),
+  },
+  {
+    href: "/admin/preventive",
+    label: "Preventive maintenance",
+    need: "admin",
+    icon: (
+      <>
+        <path d="M3 3v18h18" />
+        <path d="M18.7 8a4 4 0 0 0-5.7 5.7l-8 8" />
+        <circle cx="18" cy="7" r="1" />
+      </>
+    ),
+  },
+  {
+    href: "/admin/meeting-topics",
+    label: "Meeting topics",
+    need: "admin",
+    icon: (
+      <>
+        <path d="M8 6h13M8 12h13M8 18h13" />
+        <path d="M3 6h.01M3 12h.01M3 18h.01" />
+      </>
+    ),
+  },
+  {
+    href: "/admin/property-order",
+    label: "Property order",
+    need: "admin",
+    icon: (
+      <>
+        <path d="M3 6h.01M3 12h.01M3 18h.01" />
+        <path d="M8 6h13M8 12h9M8 18h13" />
+        <path d="M16 15l2 2 2-2" />
+      </>
+    ),
+  },
+  {
+    href: "/admin/reminder-template",
+    label: "Rent reminder email",
+    need: "admin",
+    icon: (
+      <>
+        <rect x="2" y="4" width="20" height="16" rx="2" />
+        <path d="m22 7-10 5L2 7" />
+      </>
+    ),
+  },
+  {
+    href: "/admin/rent-deposit-email",
+    label: "Rent deposit email",
+    need: "admin",
+    icon: (
+      <>
+        <rect x="2" y="6" width="20" height="12" rx="2" />
+        <circle cx="12" cy="12" r="2" />
+        <path d="M6 12h.01M18 12h.01" />
+      </>
+    ),
+  },
+  {
+    href: "/admin/menu",
+    label: "Menu",
+    need: "admin",
+    icon: (
+      <>
+        <path d="M4 6h16M4 12h10M4 18h16" />
+      </>
+    ),
+  },
+  {
+    href: "/admin/access",
+    label: "Access",
+    need: "accessEdit",
+    icon: (
+      <>
+        <rect x="4" y="11" width="16" height="10" rx="2" />
+        <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+      </>
+    ),
+  },
+];
