@@ -16,6 +16,7 @@ type MailArgs = { author: string; body: string; bodyHtml: string | null };
 
 export type ReplyKindHandler = {
   area: string; // Admin → Access area; replying needs edit, like adding a note in the app
+  folder: "notes" | "accounting-notes"; // where a reply's pictures/files are stored
   staff: () => Promise<StaffMember[]>;
   add: (thread: Record<string, string>, n: NewNote) => Promise<WorkOrderNote>;
   mail: (context: Record<string, unknown>, n: MailArgs) => { subject: string; html: string };
@@ -28,6 +29,7 @@ type Ctx = any; // saved by the route that sent the email; shape matches its bui
 export const REPLY_KINDS: Record<ReplyKind, ReplyKindHandler> = {
   wo: {
     area: "maintenance",
+    folder: "notes",
     staff: listStaff,
     add: (t, n) => addNote({ woId: t.woId, woNumber: t.woNumber ?? "—", ...n }),
     mail: (c: Ctx, n) => noteEmail({ ...c, ...n, replyToApp: true }),
@@ -35,6 +37,7 @@ export const REPLY_KINDS: Record<ReplyKind, ReplyKindHandler> = {
   },
   txn: {
     area: "accounting",
+    folder: "accounting-notes",
     staff: listAccountingStaff,
     add: (t, n) => addTransactionNote({ transactionId: t.transactionId, ...n }),
     mail: (c: Ctx, n) => transactionNoteEmail({ ...c, ...n, replyToApp: true }),
@@ -42,6 +45,7 @@ export const REPLY_KINDS: Record<ReplyKind, ReplyKindHandler> = {
   },
   draw: {
     area: "accounting",
+    folder: "accounting-notes",
     staff: listAccountingStaff,
     add: (t, n) => addOwnerDrawNote({ portfolioId: t.portfolioId, month: t.month, ...n }),
     mail: (c: Ctx, n) => ownerDrawNoteEmail({ ...c, ...n, replyToApp: true }),

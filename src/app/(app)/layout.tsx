@@ -93,6 +93,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/admin/property-order", label: "Property order" },
     { href: "/admin/reminder-template", label: "Rent reminder email" },
     { href: "/admin/rent-deposit-email", label: "Rent deposit email" },
+    { href: "/admin/resend-notes", label: "Resend note emails" },
     { href: "/admin/access", label: "Access" },
     { href: "/admin/menu", label: "Menu" },
   ];
