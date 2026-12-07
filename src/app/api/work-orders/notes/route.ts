@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { listStaff } from "@/lib/staff";
 import { sendEmail } from "@/lib/email";
 import { matchStaffEmail, noteEmail, normalizeNoteBody, resolveRecipients } from "@/lib/work-order-notes";
 import { addNote, deleteNote, listNotes, markEmailed, noteAuthor, updateNote } from "@/lib/work-order-notes-db";
-import { pendingNumber, resolveWorkOrderId } from "@/lib/created-work-orders";
+import { resolveWorkOrder } from "@/lib/work-order-note-target";
 import { getTech } from "@/lib/work-order-tech-db";
 import { notifyWorkOrderNote } from "@/lib/notify-wo-updated";
 import { apiGuard, getAccess } from "@/lib/access/access";
@@ -30,47 +28,6 @@ type SessionUser = { email?: string | null; role?: string | null };
 const canModify = async (user: SessionUser, authorEmail: string) =>
   (await getAccess()).can("actions.delete", "edit") ||
   (!!user.email && !!authorEmail && user.email.toLowerCase() === authorEmail.toLowerCase());
-
-type WoRow = {
-  wo_number: string | null;
-  title: string | null;
-  name: string | null;
-  property_address: string | null;
-  link: string | null;
-  assignee_name: string | null;
-};
-
-async function workOrder(id: string): Promise<WoRow | null> {
-  const rows = await prisma.$queryRaw<WoRow[]>(Prisma.sql`
-    SELECT wo_number, title, name, property_address, link, assignee_name
-    FROM work_orders WHERE source_id = ${id}`);
-  return rows[0] ?? null;
-}
-
-// The id notes are kept under, plus the work order's details. A just-created
-// work order ("pmc:<number>") uses its stand-in until LeadSimple has it, then
-// the LeadSimple row (src/lib/created-work-orders.ts).
-async function resolveWorkOrder(id: string): Promise<{ id: string; wo: WoRow } | null> {
-  if (pendingNumber(id) === null) {
-    const wo = await workOrder(id);
-    return wo ? { id, wo } : null;
-  }
-  const target = await resolveWorkOrderId(prisma, id);
-  if (!target) return null;
-  if (target !== id) {
-    const wo = await workOrder(target);
-    return wo ? { id: target, wo } : null;
-  }
-  const [c] = await prisma.$queryRaw<{ wo_number: string; description: string | null; property_label: string | null }[]>(
-    Prisma.sql`SELECT wo_number, description, property_label FROM pm_created_work_orders WHERE wo_number = ${pendingNumber(id)}`
-  );
-  if (!c) return null;
-  const title = (c.description ?? "").split("\n")[0].trim() || "Work order";
-  return {
-    id,
-    wo: { wo_number: c.wo_number, title, name: null, property_address: c.property_label, link: null, assignee_name: null },
-  };
-}
 
 export async function GET(req: NextRequest) {
   const noAccess = await apiGuard(["maintenance", "view"]);
