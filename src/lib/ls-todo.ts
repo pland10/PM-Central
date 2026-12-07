@@ -48,3 +48,25 @@ export function claudeChromePrompt(pageUrl: string): string {
     `If the person or anything else doesn't match, skip that task (don't mark it done) and tell me. When you're finished, give me a short list of what you created and where (which deal, or standalone).`,
   ].join("\n");
 }
+
+// "JASPER: check the bills" assigned to someone else? If the text starts with a
+// person's name (then ":" or " - ") and that isn't the person picked, say so —
+// with who it probably should be. Prefixes that aren't anyone ("NOTE:") pass.
+export function nameMismatch(
+  what: string,
+  userId: string,
+  users: { id: string; name: string }[]
+): { said: string; picked: string; suggest: string } | null {
+  const m = /^\s*([a-z][a-z' ]{0,30}?)\s*(?::|\s[-–—])\s*/i.exec(what);
+  if (!m) return null;
+  const said = m[1].trim().toLowerCase().replace(/\s+/g, " ");
+  const named = (u: { name: string }) => {
+    const n = u.name.toLowerCase().replace(/\s+/g, " ").trim();
+    return n === said || n.startsWith(`${said} `);
+  };
+  const matches = users.filter(named);
+  if (matches.length === 0 || matches.some((u) => u.id === userId)) return null;
+  const picked = users.find((u) => u.id === userId)?.name ?? "";
+  const title = said.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  return { said: title, picked, suggest: matches[0].id };
+}

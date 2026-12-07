@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { formatAddress } from "@/lib/format";
 import { parseTodoInput } from "@/lib/ls-todo";
 import { listLsUsers } from "@/lib/ls-todo-api";
-import { deleteLsTask, enqueueLsTask, listLsTasks, setLsTaskDone } from "@/lib/ls-task-queue-db";
+import { deleteLsTask, enqueueLsTask, listLsTasks, setLsTaskDone, updateLsTask } from "@/lib/ls-task-queue-db";
 
 // Monday meeting "+ LS task". LeadSimple's API can't create manual tasks, so
 // tasks wait here (src/lib/ls-task-queue-db.ts) until they're created in
@@ -14,6 +14,7 @@ import { deleteLsTask, enqueueLsTask, listLsTasks, setLsTaskDone } from "@/lib/l
 //   GET ?queue=1     → { pending, done }                                  (meetings view)
 //   POST { propertyId, userId, date, priority, what, meetingDate? } → add  (meetings edit)
 //   PATCH { id, done } → mark created in LeadSimple (or undo)            (meetings edit)
+//   PATCH { id, userId, date, priority, what, linkTo } → edit a waiting one (meetings edit)
 //   DELETE ?id=      → drop a waiting task                                (meetings edit)
 export const dynamic = "force-dynamic";
 
@@ -77,7 +78,28 @@ export async function PATCH(req: NextRequest) {
   const b = await req.json().catch(() => null);
   const id = Number(b?.id);
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "Bad request." }, { status: 400 });
-  const task = await setLsTaskDone(id, b?.done !== false, await who());
+  if (b.done === undefined) {
+    // Edit a waiting task.
+    let users;
+    try {
+      users = await listLsUsers();
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't reach LeadSimple." }, { status: 502 });
+    }
+    const input = parseTodoInput({ ...b, propertyId: "edit" }, users.map((u) => u.id));
+    if ("error" in input) return NextResponse.json({ error: input.error }, { status: 400 });
+    const task = await updateLsTask(id, {
+      what: input.what,
+      assigneeId: input.userId,
+      assigneeName: users.find((u) => u.id === input.userId)?.name ?? "",
+      dueDate: input.date,
+      priority: input.priority,
+      linkTo: input.linkTo,
+    });
+    if (!task) return NextResponse.json({ error: "It's already done or gone." }, { status: 409 });
+    return NextResponse.json({ ok: true, task });
+  }
+  const task = await setLsTaskDone(id, b.done !== false, await who());
   if (!task) return NextResponse.json({ error: "Not found." }, { status: 404 });
   return NextResponse.json({ ok: true, task });
 }

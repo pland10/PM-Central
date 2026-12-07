@@ -15,6 +15,7 @@ vi.mock("@/lib/ls-task-queue-db", () => ({
   enqueueLsTask: vi.fn(async (t: Record<string, unknown>) => ({ id: 1, ...t })),
   listLsTasks: vi.fn(async () => ({ pending: [{ id: 1 }], done: [] })),
   setLsTaskDone: vi.fn(async (id: number) => ({ id })),
+  updateLsTask: vi.fn(async (id: number, t: Record<string, unknown>) => ({ id, ...t })),
   deleteLsTask: vi.fn(async () => {}),
 }));
 
@@ -67,6 +68,24 @@ describe("/api/meetings/ls-task", () => {
     expect(q.setLsTaskDone).toHaveBeenCalledWith(1, true, "Paul");
     expect((await DELETE(req("DELETE", undefined, "?id=1"))).status).toBe(200);
     expect(q.deleteLsTask).toHaveBeenCalledWith(1);
+  });
+
+  it("edits a waiting task (person, date, priority, text, link)", async () => {
+    const res = await PATCH(req("PATCH", { id: 4, userId: "u1", date: "2026-12-11", priority: "P2", what: " New text ", linkTo: "none" }));
+    expect(res.status).toBe(200);
+    expect(q.updateLsTask).toHaveBeenCalledWith(4, {
+      what: "New text",
+      assigneeId: "u1",
+      assigneeName: "Pam",
+      dueDate: "2026-12-11",
+      priority: "P2",
+      linkTo: "none",
+    });
+    expect(q.setLsTaskDone).not.toHaveBeenCalled();
+    const bad = await PATCH(req("PATCH", { id: 4, userId: "zz", date: "2026-12-11", priority: "P2", what: "x" }));
+    expect(bad.status).toBe(400);
+    vi.mocked(q.updateLsTask).mockResolvedValueOnce(null);
+    expect((await PATCH(req("PATCH", { id: 4, userId: "u1", date: "2026-12-11", priority: "P2", what: "x" }))).status).toBe(409);
   });
 
   it("view-only people can't add or change", async () => {
