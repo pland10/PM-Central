@@ -25,6 +25,8 @@ const DDL = [
      done_by          TEXT
    )`,
   `CREATE INDEX IF NOT EXISTS ls_task_queue_open_idx ON ls_task_queue (done_at, created_at)`,
+  // Which LeadSimple deal to put it on: owner | tenant | none (Dec 2026).
+  `ALTER TABLE ls_task_queue ADD COLUMN IF NOT EXISTS link_to TEXT NOT NULL DEFAULT 'owner'`,
 ];
 
 let ready: Promise<void> | null = null;
@@ -50,6 +52,7 @@ export type QueuedTask = {
   assigneeName: string;
   dueDate: string; // YYYY-MM-DD
   priority: string; // P1 | P2 | P3
+  linkTo: string; // owner | tenant | none
   meetingDate: string | null;
   createdBy: string;
   createdAt: string;
@@ -67,6 +70,7 @@ type Row = {
   assignee_name: string;
   due_date: string;
   priority: string;
+  link_to: string;
   meeting_date: string | null;
   created_by: string | null;
   created_at: Date;
@@ -75,7 +79,7 @@ type Row = {
 };
 
 const COLS = Prisma.sql`id, property_id, property_label, property_address, what, assignee_id, assignee_name,
-  to_char(due_date, 'YYYY-MM-DD') AS due_date, priority, to_char(meeting_date, 'YYYY-MM-DD') AS meeting_date,
+  to_char(due_date, 'YYYY-MM-DD') AS due_date, priority, link_to, to_char(meeting_date, 'YYYY-MM-DD') AS meeting_date,
   created_by, created_at, done_at, done_by`;
 
 const toTask = (r: Row): QueuedTask => ({
@@ -88,6 +92,7 @@ const toTask = (r: Row): QueuedTask => ({
   assigneeName: r.assignee_name,
   dueDate: r.due_date,
   priority: r.priority,
+  linkTo: r.link_to ?? "owner",
   meetingDate: r.meeting_date,
   createdBy: r.created_by ?? "",
   createdAt: new Date(r.created_at).toISOString(),
@@ -98,9 +103,9 @@ const toTask = (r: Row): QueuedTask => ({
 export async function enqueueLsTask(t: Omit<QueuedTask, "id" | "createdAt" | "doneAt" | "doneBy">): Promise<QueuedTask> {
   await ensure();
   const rows = await prisma.$queryRaw<Row[]>(Prisma.sql`
-    INSERT INTO ls_task_queue (property_id, property_label, property_address, what, assignee_id, assignee_name, due_date, priority, meeting_date, created_by)
+    INSERT INTO ls_task_queue (property_id, property_label, property_address, what, assignee_id, assignee_name, due_date, priority, link_to, meeting_date, created_by)
     VALUES (${t.propertyId}, ${t.propertyLabel}, ${t.propertyAddress}, ${t.what}, ${t.assigneeId}, ${t.assigneeName},
-            ${t.dueDate}::date, ${t.priority}, ${t.meetingDate}::date, ${t.createdBy})
+            ${t.dueDate}::date, ${t.priority}, ${t.linkTo}, ${t.meetingDate}::date, ${t.createdBy})
     RETURNING ${COLS}`);
   return toTask(rows[0]);
 }

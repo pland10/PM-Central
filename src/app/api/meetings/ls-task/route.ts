@@ -64,6 +64,7 @@ export async function POST(req: NextRequest) {
     assigneeName: users.find((u) => u.id === input.userId)?.name ?? "",
     dueDate: input.date,
     priority: input.priority,
+    linkTo: input.linkTo,
     meetingDate,
     createdBy: await who(),
   });

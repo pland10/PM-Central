@@ -10,6 +10,11 @@ import { Modal } from "@/components/Modal";
 
 const USER_KEY = "pmi.lsTaskUser";
 const PRIORITIES = ["P1", "P2", "P3"] as const;
+const LINKS = [
+  ["owner", "Owner deal"],
+  ["tenant", "Tenant deal"],
+  ["none", "No link"],
+] as const;
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 function remembered(): string {
@@ -40,6 +45,7 @@ export function LsTaskDialog({
   const [date, setDate] = useState(addDays(today, 7));
   const [priority, setPriority] = useState<(typeof PRIORITIES)[number]>("P2");
   const [what, setWhat] = useState(note);
+  const [linkTo, setLinkTo] = useState<(typeof LINKS)[number][0]>("owner");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -74,7 +80,7 @@ export function LsTaskDialog({
       const res = await fetch("/api/meetings/ls-task", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ propertyId, userId, date, priority, what: what.trim(), meetingDate }),
+        body: JSON.stringify({ propertyId, userId, date, priority, what: what.trim(), meetingDate, linkTo }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || "Couldn't save it.");
@@ -169,6 +175,17 @@ export function LsTaskDialog({
               <label key={p} className="flex items-center gap-1.5 text-sm">
                 <input type="radio" name="lst-priority" value={p} checked={priority === p} onChange={() => setPriority(p)} />
                 {p}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend className="mb-1 text-xs font-semibold text-slate-600">Link to</legend>
+          <div className="flex flex-wrap gap-4">
+            {LINKS.map(([key, text]) => (
+              <label key={key} className="flex items-center gap-1.5 text-sm">
+                <input type="radio" name="lst-link" value={key} checked={linkTo === key} onChange={() => setLinkTo(key)} />
+                {text}
               </label>
             ))}
           </div>

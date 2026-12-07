@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { claudeChromePrompt } from "@/lib/ls-todo";
+import { LINK_LABEL, claudeChromePrompt, type LinkTo } from "@/lib/ls-todo";
 import type { QueuedTask } from "@/lib/ls-task-queue-db";
 
 // Meetings → LS tasks: tasks from the "+ LS task" button waiting to be created
@@ -125,6 +125,8 @@ export function LsTasksBoard({
                     <dd>{day(t.dueDate)}</dd>
                     <dt className="text-slate-400">Property</dt>
                     <dd>{t.propertyAddress || t.propertyLabel}</dd>
+                    <dt className="text-slate-400">Link to</dt>
+                    <dd>{LINK_LABEL[(t.linkTo as LinkTo) ?? "owner"] ?? LINK_LABEL.owner}</dd>
                     <dt className="text-slate-400">Added by</dt>
                     <dd>
                       {t.createdBy}
