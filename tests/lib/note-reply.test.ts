@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emailAddress, senderVerified, extractReply, newReplyToken, replyAddress, replyToken, replyToHtml } from "@/lib/note-reply";
+import { authSummary, emailAddress, senderVerified, extractReply, newReplyToken, replyAddress, replyToken, replyToHtml } from "@/lib/note-reply";
 
 describe("reply addresses", () => {
   it("builds and reads back the reply address for a thread", () => {
@@ -66,9 +66,34 @@ describe("senderVerified (spoofed sender check)", () => {
     expect(senderVerified({ "authentication-results": "mx; dkim=pass header.d=attacker.com; dmarc=fail header.from=pmilighthouse.com" }, from)).toBe(false);
     expect(senderVerified({ "authentication-results": "mx; dkim=pass header.d=evilpmilighthouse.com" }, from)).toBe(false);
   });
+  it("passes on SPF for the sender's own domain (what DMARC accepts) — e.g. Google Workspace without DKIM or DMARC set up", () => {
+    expect(
+      senderVerified({ "authentication-results": "mx.resend.com; dkim=pass header.d=pmilighthouse-com.20230601.gappssmtp.com; spf=pass (sender IP is 209.85.1.1) smtp.mailfrom=Paul@PMILighthouse.com; dmarc=none" }, from)
+    ).toBe(true);
+    expect(senderVerified({ "authentication-results": "mx; spf=pass smtp.mailfrom=pmilighthouse.com" }, from)).toBe(true);
+  });
+  it("SPF for another or look-alike domain doesn't count", () => {
+    expect(senderVerified({ "authentication-results": "mx; spf=pass smtp.mailfrom=paul@evilpmilighthouse.com" }, from)).toBe(false);
+    expect(senderVerified({ "authentication-results": "mx; spf=pass smtp.mailfrom=paul@pmilighthouse.com.evil.io" }, from)).toBe(false);
+    expect(senderVerified({ "authentication-results": "mx; spf=softfail smtp.mailfrom=paul@pmilighthouse.com" }, from)).toBe(false);
+  });
+  it("an explicit DMARC fail for the sender's domain wins over SPF", () => {
+    expect(
+      senderVerified({ "authentication-results": "mx; spf=pass smtp.mailfrom=paul@pmilighthouse.com; dmarc=fail header.from=pmilighthouse.com" }, from)
+    ).toBe(false);
+  });
   it("fails when the checks failed or there's no header", () => {
     expect(senderVerified({ "authentication-results": "x; dkim=fail header.d=pmilighthouse.com; dmarc=fail" }, from)).toBe(false);
     expect(senderVerified({}, from)).toBe(false);
     expect(senderVerified(null, from)).toBe(false);
+  });
+});
+
+describe("authSummary (log line when a reply is rejected)", () => {
+  it("lists each check's result without email addresses", () => {
+    expect(
+      authSummary({ "Authentication-Results": "mx.resend.com; dkim=pass header.d=x.gappssmtp.com; spf=pass smtp.mailfrom=paul@pmilighthouse.com; dmarc=none" })
+    ).toBe("dkim=pass header.d=x.gappssmtp.com; spf=pass smtp.mailfrom=<email>; dmarc=none");
+    expect(authSummary(null)).toBe("no Authentication-Results header");
   });
 });
