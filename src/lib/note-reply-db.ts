@@ -75,9 +75,12 @@ export async function getReplyThread(token: string): Promise<ReplyThread | null>
 // First time this email is seen? (false = already handled, skip it)
 export async function claimInbound(emailId: string, token: string, from: string): Promise<boolean> {
   await ensure();
+  // A replay of an email that was turned away (nothing was added) is checked
+  // again — e.g. after a rule fix; anything else seen before is a duplicate.
   const n = await prisma.$executeRaw(Prisma.sql`
     INSERT INTO note_reply_inbox (email_id, token, from_email) VALUES (${emailId}, ${token}, ${from})
-    ON CONFLICT (email_id) DO NOTHING`);
+    ON CONFLICT (email_id) DO UPDATE SET outcome = NULL, received_at = now()
+      WHERE note_reply_inbox.outcome LIKE 'rejected%'`);
   return n > 0;
 }
 

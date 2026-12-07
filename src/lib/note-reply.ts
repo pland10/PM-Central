@@ -60,10 +60,30 @@ export const escapeHtml = (s: string) => esc(s).replace(/"/g, "&quot;");
 // The reply as rich-note HTML (paragraphs per line; sanitized again on save).
 export const replyToHtml = (text: string) => text.split("\n").map((l) => `<p>${esc(l)}</p>`).join("");
 
+// The authentication checks on a received email, for the log when a reply is
+// turned away (email addresses masked).
+export function authSummary(headers: Record<string, string> | null | undefined): string {
+  const raw = Object.entries(headers ?? {})
+    .filter(([k]) => k.toLowerCase() === "authentication-results")
+    .map(([, v]) => String(v))
+    .join(";");
+  if (!raw) return "no Authentication-Results header";
+  return raw
+    .split(";")
+    .map((p) => p.trim().replace(/[^\s@;=]+@[^\s;]+/g, "<email>"))
+    .filter((p) => /^(dkim|spf|dmarc|arc)=/i.test(p))
+    .join("; ")
+    .slice(0, 400);
+}
+
 // Is the From address really the sender? Only a check tied to the From
-// domain counts: DMARC pass for header.from=<domain>, or DKIM pass signed by
-// that domain (header.d / header.i). SPF alone (envelope sender) or DKIM from
-// another domain doesn't. No Authentication-Results header = not verified.
+// domain counts, the same ones DMARC accepts: DMARC pass for
+// header.from=<domain>; DKIM pass signed by that domain (header.d / header.i);
+// or SPF pass for an envelope sender on that domain (smtp.mailfrom=…@<domain>)
+// — the last covers e.g. Google Workspace domains with no DKIM/DMARC set up
+// (Dec 2026, pmilighthouse.com). SPF for another domain, DKIM from another
+// domain, or an explicit DMARC fail for the domain doesn't pass. No
+// Authentication-Results header = not verified.
 export function senderVerified(headers: Record<string, string> | null | undefined, fromEmail: string): boolean {
   const domain = fromEmail.split("@")[1]?.toLowerCase();
   if (!domain) return false;
@@ -72,12 +92,12 @@ export function senderVerified(headers: Record<string, string> | null | undefine
     .map(([, val]) => String(val).toLowerCase())
     .join(";");
   const d = domain.replace(/[.]/g, "\\.");
-  return results
-    .split(";")
-    .map((part) => part.trim())
-    .some(
-      (r) =>
-        new RegExp(`^dmarc=pass\\b.*\\bheader\\.from=${d}(\\s|$)`).test(r) ||
-        new RegExp(`^dkim=pass\\b.*\\bheader\\.(d=|i=@?)${d}(\\s|$)`).test(r)
-    );
+  const parts = results.split(";").map((part) => part.trim());
+  if (parts.some((r) => new RegExp(`^dmarc=fail\\b.*\\bheader\\.from=${d}(\\s|$)`).test(r))) return false;
+  return parts.some(
+    (r) =>
+      new RegExp(`^dmarc=pass\\b.*\\bheader\\.from=${d}(\\s|$)`).test(r) ||
+      new RegExp(`^dkim=pass\\b.*\\bheader\\.(d=|i=@?)${d}(\\s|$)`).test(r) ||
+      new RegExp(`^spf=pass\\b.*\\bsmtp\\.mailfrom=([^\\s@]+@)?${d}(\\s|$)`).test(r)
+  );
 }
