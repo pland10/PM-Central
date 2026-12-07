@@ -78,7 +78,7 @@ export function livePushAlertDeps(): PushAlertDeps {
             SELECT source_id AS id, tenant, property_address AS property, amount::float8 AS amount
             FROM payments
             WHERE status = 'returned'
-              AND date_posted >= (now() - make_interval(days => ${RETURNED_WINDOW_DAYS}))::date`
+              AND date_posted >= (now() - make_interval(days => ${RETURNED_WINDOW_DAYS}::int))::date`
         );
         return rows.map((r) => ({ id: r.id, tenant: r.tenant, property: r.property, amount: Number(r.amount) }));
       } catch {
