@@ -1,10 +1,11 @@
 import Link from "next/link";
 
-// Tactical | Strategic switcher, shown on top of both meeting pages.
-export function MeetingTabs({ active }: { active: "tactical" | "strategic" }) {
+// Tactical | Strategic | LS tasks switcher, shown on top of the meeting pages.
+export function MeetingTabs({ active }: { active: "tactical" | "strategic" | "ls-tasks" }) {
   const tabs = [
     { key: "tactical", href: "/meetings", label: "Monday · Tactical" },
     { key: "strategic", href: "/meetings/strategic", label: "Tuesday · Strategic" },
+    { key: "ls-tasks", href: "/meetings/ls-tasks", label: "LS tasks" },
   ] as const;
   return (
     <div className="mb-5 flex gap-1 border-b border-slate-200">

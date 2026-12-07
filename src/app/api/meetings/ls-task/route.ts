@@ -3,29 +3,39 @@ import { prisma } from "@/lib/prisma";
 import { apiGuard } from "@/lib/access/access";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { formatAddress } from "@/lib/format";
-import { parseTodoInput, todoComments, todoName } from "@/lib/ls-todo";
-import { createTodoTask, listLsUsers } from "@/lib/ls-todo-api";
+import { parseTodoInput } from "@/lib/ls-todo";
+import { listLsUsers } from "@/lib/ls-todo-api";
+import { deleteLsTask, enqueueLsTask, listLsTasks, setLsTaskDone } from "@/lib/ls-task-queue-db";
 
-// Monday meeting → "+ LS task" (see src/lib/ls-todo.ts).
-//   GET  → the LeadSimple people a task can be assigned to (meetings view)
-//   POST { propertyId, userId, date, priority, what, meetingDate? } → create a
-//        LeadSimple "ToDo Task" for that property (meetings edit)
+// Monday meeting "+ LS task". LeadSimple's API can't create manual tasks, so
+// tasks wait here (src/lib/ls-task-queue-db.ts) until they're created in
+// LeadSimple from the browser — Meetings → LS tasks — and marked done.
+//   GET              → the LeadSimple people a task can be assigned to   (meetings view)
+//   GET ?queue=1     → { pending, done }                                  (meetings view)
+//   POST { propertyId, userId, date, priority, what, meetingDate? } → add  (meetings edit)
+//   PATCH { id, done } → mark created in LeadSimple (or undo)            (meetings edit)
+//   DELETE ?id=      → drop a waiting task                                (meetings edit)
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+const who = async () => {
+  const u = await getCurrentUser();
+  return u?.name || u?.email || "PM Central";
+};
+
+export async function GET(req: NextRequest) {
   const noAccess = await apiGuard(["meetings", "view"]);
   if (noAccess) return noAccess;
   try {
+    if (req.nextUrl.searchParams.get("queue")) return NextResponse.json(await listLsTasks());
     return NextResponse.json({ users: await listLsUsers() });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't reach LeadSimple." }, { status: 502 });
+    return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't load." }, { status: 502 });
   }
 }
 
 export async function POST(req: NextRequest) {
   const noAccess = await apiGuard(["meetings", "edit"]);
   if (noAccess) return noAccess;
-  const user = await getCurrentUser();
   const b = await req.json().catch(() => null);
   if (!b || typeof b !== "object") return NextResponse.json({ error: "Bad request." }, { status: 400 });
 
@@ -44,14 +54,38 @@ export async function POST(req: NextRequest) {
   });
   if (!p) return NextResponse.json({ error: "Property not found." }, { status: 404 });
 
-  const label = p.name || p.street1;
-  const meetingDate = typeof b.meetingDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.meetingDate) ? b.meetingDate : input.date;
-  const r = await createTodoTask({
-    name: todoName(input.priority, label, input.what),
-    comments: todoComments({ meetingDate, address: formatAddress(p), what: input.what, by: user?.name || user?.email || "PM Central" }),
-    userId: input.userId,
-    date: input.date,
+  const meetingDate = typeof b.meetingDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.meetingDate) ? b.meetingDate : null;
+  const task = await enqueueLsTask({
+    propertyId: input.propertyId,
+    propertyLabel: p.name || p.street1,
+    propertyAddress: formatAddress(p),
+    what: input.what,
+    assigneeId: input.userId,
+    assigneeName: users.find((u) => u.id === input.userId)?.name ?? "",
+    dueDate: input.date,
+    priority: input.priority,
+    meetingDate,
+    createdBy: await who(),
   });
-  if (!r.ok) return NextResponse.json({ error: r.error }, { status: 502 });
-  return NextResponse.json({ ok: true, link: r.link });
+  return NextResponse.json({ ok: true, task });
+}
+
+export async function PATCH(req: NextRequest) {
+  const noAccess = await apiGuard(["meetings", "edit"]);
+  if (noAccess) return noAccess;
+  const b = await req.json().catch(() => null);
+  const id = Number(b?.id);
+  if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "Bad request." }, { status: 400 });
+  const task = await setLsTaskDone(id, b?.done !== false, await who());
+  if (!task) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  return NextResponse.json({ ok: true, task });
+}
+
+export async function DELETE(req: NextRequest) {
+  const noAccess = await apiGuard(["meetings", "edit"]);
+  if (noAccess) return noAccess;
+  const id = Number(req.nextUrl.searchParams.get("id"));
+  if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "Bad request." }, { status: 400 });
+  await deleteLsTask(id);
+  return NextResponse.json({ ok: true });
 }

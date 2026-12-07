@@ -10,58 +10,69 @@ vi.mock("@/lib/prisma", () => ({
     },
   },
 }));
-vi.mock("@/lib/ls-todo-api", () => ({
-  listLsUsers: vi.fn(async () => [{ id: "u1", name: "Pam" }]),
-  createTodoTask: vi.fn(async () => ({ ok: true, id: "pr1", link: "https://ls/pr1" })),
+vi.mock("@/lib/ls-todo-api", () => ({ listLsUsers: vi.fn(async () => [{ id: "u1", name: "Pam" }]) }));
+vi.mock("@/lib/ls-task-queue-db", () => ({
+  enqueueLsTask: vi.fn(async (t: Record<string, unknown>) => ({ id: 1, ...t })),
+  listLsTasks: vi.fn(async () => ({ pending: [{ id: 1 }], done: [] })),
+  setLsTaskDone: vi.fn(async (id: number) => ({ id })),
+  deleteLsTask: vi.fn(async () => {}),
 }));
 
 import { apiGuard } from "@/lib/access/access";
-import { createTodoTask } from "@/lib/ls-todo-api";
-import { GET, POST } from "@/app/api/meetings/ls-task/route";
+import * as q from "@/lib/ls-task-queue-db";
+import { DELETE, GET, PATCH, POST } from "@/app/api/meetings/ls-task/route";
 
-const post = (b: unknown) => POST(new NextRequest("https://x/api/meetings/ls-task", { method: "POST", body: JSON.stringify(b) }));
+const req = (method: string, body?: unknown, qs = "") =>
+  new NextRequest(`https://x/api/meetings/ls-task${qs}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 const ok = { propertyId: "p1", userId: "u1", date: "2026-12-10", priority: "P1", what: "Fix gutter", meetingDate: "2026-12-07" };
 
 beforeEach(() => vi.mocked(apiGuard).mockResolvedValue(null));
 afterEach(() => vi.clearAllMocks());
 
 describe("/api/meetings/ls-task", () => {
-  it("lists who can be assigned (meeting viewers)", async () => {
-    const d = await (await GET()).json();
+  it("lists who can be assigned, and the waiting list", async () => {
+    expect((await (await GET(req("GET"))).json()).users).toEqual([{ id: "u1", name: "Pam" }]);
     expect(apiGuard).toHaveBeenCalledWith(["meetings", "view"]);
-    expect(d.users).toEqual([{ id: "u1", name: "Pam" }]);
+    expect(await (await GET(req("GET", undefined, "?queue=1"))).json()).toEqual({ pending: [{ id: 1 }], done: [] });
   });
 
-  it("creates the ToDo Task for the property (meeting editors)", async () => {
-    const res = await post(ok);
+  it("saves the task to the waiting list — no LeadSimple process", async () => {
+    const res = await POST(req("POST", ok));
     expect(res.status).toBe(200);
     expect(apiGuard).toHaveBeenCalledWith(["meetings", "edit"]);
-    expect(createTodoTask).toHaveBeenCalledWith({
-      name: "[P1] 12 Oak Ave — Fix gutter",
-      comments: expect.stringContaining("Property: 12 Oak Ave"),
-      userId: "u1",
-      date: "2026-12-10",
+    expect(q.enqueueLsTask).toHaveBeenCalledWith({
+      propertyId: "p1",
+      propertyLabel: "12 Oak Ave",
+      propertyAddress: "12 Oak Ave, Huntington, NY 11743",
+      what: "Fix gutter",
+      assigneeId: "u1",
+      assigneeName: "Pam",
+      dueDate: "2026-12-10",
+      priority: "P1",
+      meetingDate: "2026-12-07",
+      createdBy: "Paul",
     });
-    expect(await res.json()).toEqual({ ok: true, link: "https://ls/pr1" });
   });
 
   it("says what's missing", async () => {
-    const res = await post({ ...ok, userId: "nobody" });
+    const res = await POST(req("POST", { ...ok, userId: "nobody" }));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe("Pick who it's for.");
-    expect(createTodoTask).not.toHaveBeenCalled();
+    expect(q.enqueueLsTask).not.toHaveBeenCalled();
   });
 
-  it("passes on a LeadSimple failure", async () => {
-    vi.mocked(createTodoTask).mockResolvedValueOnce({ ok: false, error: "LeadSimple didn't create it (HTTP 500)." });
-    const res = await post(ok);
-    expect(res.status).toBe(502);
-    expect((await res.json()).error).toMatch(/HTTP 500/);
+  it("marks a task done / not done, and removes one", async () => {
+    expect((await PATCH(req("PATCH", { id: 1, done: true }))).status).toBe(200);
+    expect(q.setLsTaskDone).toHaveBeenCalledWith(1, true, "Paul");
+    expect((await DELETE(req("DELETE", undefined, "?id=1"))).status).toBe(200);
+    expect(q.deleteLsTask).toHaveBeenCalledWith(1);
   });
 
-  it("view-only people can't create", async () => {
+  it("view-only people can't add or change", async () => {
     vi.mocked(apiGuard).mockImplementation(async (...needs) => (needs[0]?.[1] === "edit" ? NextResponse.json({ error: "no" }, { status: 403 }) : null));
-    expect((await post(ok)).status).toBe(403);
-    expect(createTodoTask).not.toHaveBeenCalled();
+    expect((await POST(req("POST", ok))).status).toBe(403);
+    expect((await PATCH(req("PATCH", { id: 1, done: true }))).status).toBe(403);
+    expect((await DELETE(req("DELETE", undefined, "?id=1"))).status).toBe(403);
+    expect(q.enqueueLsTask).not.toHaveBeenCalled();
   });
 });
