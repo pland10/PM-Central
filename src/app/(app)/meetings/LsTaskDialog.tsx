@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { Modal } from "@/components/Modal";
 
 // Monday meeting → "+ LS task": who it's for, when it's due, P1/P2/P3, and what
-// (starts as the house's meeting note). Creates a LeadSimple "ToDo Task"
-// (src/lib/ls-todo.ts). Remembers the last person picked on this device.
+// (starts as the house's meeting note). LeadSimple's API can't create manual
+// tasks, so it's saved to Meetings → LS tasks, where they're created in
+// LeadSimple from the browser. Remembers the last person picked on this device.
 
 const USER_KEY = "pmi.lsTaskUser";
 const PRIORITIES = ["P1", "P2", "P3"] as const;
@@ -41,7 +42,7 @@ export function LsTaskDialog({
   const [what, setWhat] = useState(note);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [link, setLink] = useState<string | null | undefined>(undefined); // undefined = not created yet
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -76,25 +77,25 @@ export function LsTaskDialog({
         body: JSON.stringify({ propertyId, userId, date, priority, what: what.trim(), meetingDate }),
       });
       const d = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(d.error || "Couldn't create it.");
+      if (!res.ok) throw new Error(d.error || "Couldn't save it.");
       try {
         localStorage.setItem(USER_KEY, userId);
       } catch {
         /* not remembered */
       }
-      setLink(d.link ?? null);
+      setSaved(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't create it.");
+      setError(e instanceof Error ? e.message : "Couldn't save it.");
     } finally {
       setBusy(false);
     }
   }
 
   const input = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm";
-  if (link !== undefined) {
+  if (saved) {
     return (
       <Modal
-        title="LeadSimple task created"
+        title="LeadSimple task saved"
         onClose={onClose}
         footer={
           <button type="button" onClick={onClose} className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white">
@@ -103,13 +104,11 @@ export function LsTaskDialog({
         }
       >
         <p>
-          Created a ToDo Task for <strong>{label}</strong>.
+          The task for <strong>{label}</strong> is waiting on the LS tasks tab, ready to be created in LeadSimple.
         </p>
-        {link && (
-          <a href={link} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-brand-600 hover:underline">
-            Open in LeadSimple ↗
-          </a>
-        )}
+        <a href="/meetings/ls-tasks" className="mt-2 inline-block text-brand-600 hover:underline">
+          Go to LS tasks
+        </a>
       </Modal>
     );
   }
@@ -130,7 +129,7 @@ export function LsTaskDialog({
             disabled={busy || users === null}
             className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
           >
-            {busy ? "Creating…" : "Create in LeadSimple"}
+            {busy ? "Saving…" : "Save for LeadSimple"}
           </button>
         </>
       }
@@ -175,7 +174,8 @@ export function LsTaskDialog({
           </div>
         </fieldset>
         <p className="text-[11px] text-slate-400">
-          Creates a ToDo Task in LeadSimple named &ldquo;[{priority}] {label} — …&rdquo;, due 5 PM on that day.
+          Saved to Meetings → LS tasks. From there it&apos;s created in LeadSimple as a manual task with this person, date and{" "}
+          {priority} flag.
         </p>
         {error && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
       </div>
