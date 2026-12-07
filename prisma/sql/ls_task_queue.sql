@@ -19,3 +19,5 @@ CREATE TABLE IF NOT EXISTS ls_task_queue (
   done_by          TEXT
 );
 CREATE INDEX IF NOT EXISTS ls_task_queue_open_idx ON ls_task_queue (done_at, created_at);
+-- Dec 2026: which LeadSimple deal the task goes on (owner | tenant | none).
+ALTER TABLE ls_task_queue ADD COLUMN IF NOT EXISTS link_to TEXT NOT NULL DEFAULT 'owner';

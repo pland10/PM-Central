@@ -24,7 +24,7 @@ import { DELETE, GET, PATCH, POST } from "@/app/api/meetings/ls-task/route";
 
 const req = (method: string, body?: unknown, qs = "") =>
   new NextRequest(`https://x/api/meetings/ls-task${qs}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
-const ok = { propertyId: "p1", userId: "u1", date: "2026-12-10", priority: "P1", what: "Fix gutter", meetingDate: "2026-12-07" };
+const ok = { propertyId: "p1", userId: "u1", date: "2026-12-10", priority: "P1", what: "Fix gutter", meetingDate: "2026-12-07", linkTo: "tenant" };
 
 beforeEach(() => vi.mocked(apiGuard).mockResolvedValue(null));
 afterEach(() => vi.clearAllMocks());
@@ -49,6 +49,7 @@ describe("/api/meetings/ls-task", () => {
       assigneeName: "Pam",
       dueDate: "2026-12-10",
       priority: "P1",
+      linkTo: "tenant",
       meetingDate: "2026-12-07",
       createdBy: "Paul",
     });

@@ -31,7 +31,11 @@ describe("LsTaskDialog", () => {
     expect(await within(dialog).findByRole("option", { name: "Pam" })).toBeInTheDocument();
     expect(within(dialog).getByLabelText(/due/i)).toHaveValue("2026-12-14"); // a week out by default
     expect(within(dialog).getByRole("radio", { name: "P2" })).toBeChecked();
-    expect(within(dialog).getAllByRole("radio").map((r) => r.getAttribute("value"))).toEqual(["P1", "P2", "P3"]);
+    expect(within(dialog).getAllByRole("radio", { name: /^P\d$/ }).map((r) => r.getAttribute("value"))).toEqual(["P1", "P2", "P3"]);
+    // Linked to the owner deal unless changed.
+    expect(within(dialog).getByRole("radio", { name: /owner deal/i })).toBeChecked();
+    expect(within(dialog).getByRole("radio", { name: /tenant deal/i })).not.toBeChecked();
+    expect(within(dialog).getByRole("radio", { name: /no link/i })).not.toBeChecked();
   });
 
   it("saves it to the LS tasks waiting list; remembers who", async () => {
@@ -41,6 +45,7 @@ describe("LsTaskDialog", () => {
     await within(dialog).findByRole("option", { name: "Pam" });
     await user.selectOptions(within(dialog).getByLabelText(/for/i), "u2");
     await user.click(within(dialog).getByRole("radio", { name: "P1" }));
+    await user.click(within(dialog).getByRole("radio", { name: /tenant deal/i }));
     await user.click(within(dialog).getByRole("button", { name: /save/i }));
     const post = fetchMock.mock.calls.find((c) => c[1]?.method === "POST")!;
     expect(post[0]).toBe("/api/meetings/ls-task");
@@ -51,6 +56,7 @@ describe("LsTaskDialog", () => {
       priority: "P1",
       what: "Fix the gutter",
       meetingDate: "2026-12-07",
+      linkTo: "tenant",
     });
     expect(await screen.findByText(/waiting on the LS tasks tab/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /ls tasks/i })).toHaveAttribute("href", "/meetings/ls-tasks");

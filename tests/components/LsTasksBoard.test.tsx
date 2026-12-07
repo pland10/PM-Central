@@ -16,6 +16,7 @@ const task = (o: Partial<QueuedTask>): QueuedTask => ({
   assigneeName: "Jasper",
   dueDate: "2026-12-14",
   priority: "P1",
+  linkTo: "owner",
   meetingDate: "2026-12-07",
   createdBy: "Paul",
   createdAt: "2026-12-07T15:00:00.000Z",
@@ -41,7 +42,7 @@ describe("LsTasksBoard", () => {
   it("shows each waiting task with everything LeadSimple needs", () => {
     render(<LsTasksBoard pending={[task({})]} done={[]} canEdit pageUrl="https://app.example.com/meetings/ls-tasks" />);
     const card = screen.getByRole("article", { name: "LS task 1" });
-    for (const t of ["Fix the gutter", "Jasper", "Dec 14, 2026", "P1", "12 Oak Ave, Huntington, NY 11743"]) {
+    for (const t of ["Fix the gutter", "Jasper", "Dec 14, 2026", "P1", "12 Oak Ave, Huntington, NY 11743", "Owner deal (Rentvine Owners)"]) {
       expect(within(card).getByText(t, { exact: false })).toBeInTheDocument();
     }
   });
@@ -80,5 +81,10 @@ describe("claudeChromePrompt", () => {
     expect(p).toMatch(/P1, P2 or P3/);
     expect(p).toMatch(/Mark done/);
     expect(p).toMatch(/one at a time/i);
+    // Deal links are added from inside the deal, in the pipeline the task names.
+    expect(p).toMatch(/Rentvine Owners/);
+    expect(p).toMatch(/Rentvine Tenants/);
+    expect(p).toMatch(/inside that deal/i);
+    expect(p).toMatch(/No link/);
   });
 });
