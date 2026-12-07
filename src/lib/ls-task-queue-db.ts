@@ -132,6 +132,22 @@ export async function setLsTaskDone(id: number, done: boolean, by: string): Prom
   return rows[0] ? toTask(rows[0]) : null;
 }
 
+// Change a waiting task (not one already done — that's in LeadSimple). Null if
+// it's gone or already done.
+export async function updateLsTask(
+  id: number,
+  t: Pick<QueuedTask, "what" | "assigneeId" | "assigneeName" | "dueDate" | "priority" | "linkTo">
+): Promise<QueuedTask | null> {
+  await ensure();
+  const rows = await prisma.$queryRaw<Row[]>(Prisma.sql`
+    UPDATE ls_task_queue
+    SET what = ${t.what}, assignee_id = ${t.assigneeId}, assignee_name = ${t.assigneeName},
+        due_date = ${t.dueDate}::date, priority = ${t.priority}, link_to = ${t.linkTo}
+    WHERE id = ${id} AND done_at IS NULL
+    RETURNING ${COLS}`);
+  return rows[0] ? toTask(rows[0]) : null;
+}
+
 export async function deleteLsTask(id: number): Promise<void> {
   await ensure();
   await prisma.$executeRaw(Prisma.sql`DELETE FROM ls_task_queue WHERE id = ${id}`);

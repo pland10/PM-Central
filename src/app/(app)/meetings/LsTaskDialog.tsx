@@ -2,11 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/Modal";
+import { nameMismatch } from "@/lib/ls-todo";
 
 // Monday meeting → "+ LS task": who it's for, when it's due, P1/P2/P3, and what
 // (starts as the house's meeting note). LeadSimple's API can't create manual
 // tasks, so it's saved to Meetings → LS tasks, where they're created in
 // LeadSimple from the browser. Remembers the last person picked on this device.
+// With `existing`, edits a waiting task instead (from the LS tasks tab). Warns
+// when the text starts with someone else's name ("JASPER: …").
+
+export type EditableTask = { id: number; what: string; assigneeId: string; dueDate: string; priority: string; linkTo: string };
 
 const USER_KEY = "pmi.lsTaskUser";
 const PRIORITIES = ["P1", "P2", "P3"] as const;
@@ -32,6 +37,8 @@ export function LsTaskDialog({
   meetingDate,
   today,
   onClose,
+  existing,
+  onSaved,
 }: {
   propertyId: string;
   label: string;
@@ -39,13 +46,19 @@ export function LsTaskDialog({
   meetingDate: string;
   today: string;
   onClose: () => void;
+  existing?: EditableTask; // edit this waiting task instead of adding one
+  onSaved?: () => void;
 }) {
   const [users, setUsers] = useState<{ id: string; name: string }[] | null>(null);
-  const [userId, setUserId] = useState("");
-  const [date, setDate] = useState(addDays(today, 7));
-  const [priority, setPriority] = useState<(typeof PRIORITIES)[number]>("P2");
-  const [what, setWhat] = useState(note);
-  const [linkTo, setLinkTo] = useState<(typeof LINKS)[number][0]>("owner");
+  const [userId, setUserId] = useState(existing?.assigneeId ?? "");
+  const [date, setDate] = useState(existing?.dueDate ?? addDays(today, 7));
+  const [priority, setPriority] = useState<(typeof PRIORITIES)[number]>(
+    (PRIORITIES as readonly string[]).includes(existing?.priority ?? "") ? (existing!.priority as (typeof PRIORITIES)[number]) : "P2"
+  );
+  const [what, setWhat] = useState(existing?.what ?? note);
+  const [linkTo, setLinkTo] = useState<(typeof LINKS)[number][0]>(
+    existing && ["owner", "tenant", "none"].includes(existing.linkTo) ? (existing.linkTo as (typeof LINKS)[number][0]) : "owner"
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -60,6 +73,7 @@ export function LsTaskDialog({
         if (!live) return;
         const list: { id: string; name: string }[] = Array.isArray(d.users) ? d.users : [];
         setUsers(list);
+        if (existing) return;
         const last = remembered();
         if (list.some((u) => u.id === last)) setUserId(last);
       } catch (e) {
@@ -69,7 +83,10 @@ export function LsTaskDialog({
     return () => {
       live = false;
     };
-  }, []);
+  }, [existing]);
+
+  const mismatch = users && userId ? nameMismatch(what, userId, users) : null;
+  const suggested = mismatch ? users?.find((u) => u.id === mismatch.suggest) : undefined;
 
   async function create() {
     if (!userId) return setError("Pick who it's for.");
@@ -78,9 +95,13 @@ export function LsTaskDialog({
     setError("");
     try {
       const res = await fetch("/api/meetings/ls-task", {
-        method: "POST",
+        method: existing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ propertyId, userId, date, priority, what: what.trim(), meetingDate, linkTo }),
+        body: JSON.stringify(
+          existing
+            ? { id: existing.id, userId, date, priority, what: what.trim(), linkTo }
+            : { propertyId, userId, date, priority, what: what.trim(), meetingDate, linkTo }
+        ),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || "Couldn't save it.");
@@ -88,6 +109,11 @@ export function LsTaskDialog({
         localStorage.setItem(USER_KEY, userId);
       } catch {
         /* not remembered */
+      }
+      if (existing) {
+        onSaved?.();
+        onClose();
+        return;
       }
       setSaved(true);
     } catch (e) {
@@ -121,7 +147,7 @@ export function LsTaskDialog({
 
   return (
     <Modal
-      title={`LeadSimple task · ${label}`}
+      title={`${existing ? "Edit LeadSimple task" : "LeadSimple task"} · ${label}`}
       onClose={onClose}
       dismissOnBackdrop={false}
       footer={
@@ -135,7 +161,7 @@ export function LsTaskDialog({
             disabled={busy || users === null}
             className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
           >
-            {busy ? "Saving…" : "Save for LeadSimple"}
+            {busy ? "Saving…" : mismatch ? "Save anyway" : existing ? "Save changes" : "Save for LeadSimple"}
           </button>
         </>
       }
@@ -194,6 +220,20 @@ export function LsTaskDialog({
           Saved to Meetings → LS tasks. From there it&apos;s created in LeadSimple as a manual task with this person, date and{" "}
           {priority} flag.
         </p>
+        {mismatch && (
+          <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            The text says {mismatch.said} but it&apos;s assigned to {mismatch.picked}.
+            {suggested && (
+              <button
+                type="button"
+                onClick={() => setUserId(suggested.id)}
+                className="ml-2 rounded border border-amber-400 bg-white px-2 py-0.5 font-semibold text-amber-900 hover:bg-amber-100"
+              >
+                Assign to {suggested.name}
+              </button>
+            )}
+          </div>
+        )}
         {error && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
       </div>
     </Modal>

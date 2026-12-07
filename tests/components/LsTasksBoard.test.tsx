@@ -88,3 +88,27 @@ describe("claudeChromePrompt", () => {
     expect(p).toMatch(/No link/);
   });
 });
+
+describe("LsTasksBoard — edit", () => {
+  it("Edit opens the task in the popup; saving reloads the list", async () => {
+    let edited = false;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        edited = true;
+        return { ok: true, json: async () => ({ ok: true, task: { id: 1 } }) };
+      }
+      if (String(url).includes("queue=1"))
+        return { ok: true, json: async () => ({ pending: [task({ assigneeName: edited ? "Pam" : "Jasper" })], done: [] }) };
+      return { ok: true, json: async () => ({ users: [{ id: "u1", name: "Jasper" }, { id: "u2", name: "Pam" }] }) };
+    });
+    const user = userEvent.setup();
+    render(<LsTasksBoard pending={[task({})]} done={[]} canEdit pageUrl="https://x" />);
+    await user.click(screen.getByRole("button", { name: "Edit: Fix the gutter" }));
+    const dialog = screen.getByRole("dialog");
+    await within(dialog).findByRole("option", { name: "Pam" });
+    await user.selectOptions(within(dialog).getByLabelText(/for/i), "u2");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    expect(await within(screen.getByRole("article", { name: "LS task 1" })).findByText("Pam")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
