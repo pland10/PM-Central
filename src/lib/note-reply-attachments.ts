@@ -36,24 +36,32 @@ export async function replyAttachments(emailId: string, folder: "notes" | "accou
     .filter((a) => /^https:\/\//i.test(a.download_url))
     .slice(0, MAX_FILES);
 
-  for (const a of keep) {
-    const name = (a.filename || "attachment").slice(0, 200);
-    try {
-      const r = await fetch(a.download_url);
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const buf = Buffer.from(await r.arrayBuffer());
-      if (buf.length > NOTE_FILE_MAX_BYTES) continue;
-      const stored = await storeNoteFile(buf, a.content_type, name, folder);
-      if (!stored) continue;
-      if (stored.picture) {
-        out.html += `<p><img src="${escapeHtml(stored.url)}" alt="${escapeHtml(name)}"></p>`;
-        out.lines.push("[picture]");
-      } else {
-        out.html += `<p><a href="${escapeHtml(stored.url)}">${escapeHtml(name)}</a></p>`;
-        out.lines.push(`Attachment: ${name}`);
+  // Fetch and store them all at once (a long email can carry several), then
+  // add them to the note in the email's order.
+  const stored = await Promise.all(
+    keep.map(async (a) => {
+      const name = (a.filename || "attachment").slice(0, 200);
+      try {
+        const r = await fetch(a.download_url);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (buf.length > NOTE_FILE_MAX_BYTES) return null;
+        const file = await storeNoteFile(buf, a.content_type, name, folder);
+        return file ? { ...file, name } : null;
+      } catch (err) {
+        console.warn(`[note-reply] ${emailId}: skipped attachment ${a.id}:`, err instanceof Error ? err.message : err);
+        return null;
       }
-    } catch (err) {
-      console.warn(`[note-reply] ${emailId}: skipped attachment ${a.id}:`, err instanceof Error ? err.message : err);
+    }),
+  );
+  for (const f of stored) {
+    if (!f) continue;
+    if (f.picture) {
+      out.html += `<p><img src="${escapeHtml(f.url)}" alt="${escapeHtml(f.name)}"></p>`;
+      out.lines.push("[picture]");
+    } else {
+      out.html += `<p><a href="${escapeHtml(f.url)}">${escapeHtml(f.name)}</a></p>`;
+      out.lines.push(`Attachment: ${f.name}`);
     }
   }
   return out;

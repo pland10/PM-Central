@@ -7,6 +7,8 @@ import { handleInboundEmail, type ReceivedEmailEvent } from "@/lib/note-reply-in
 // signature (RESEND_WEBHOOK_SECRET, whsec_…, from the webhook's page in
 // Resend). Public via the /api/webhooks/ middleware exemption.
 export const dynamic = "force-dynamic";
+// Downloading and storing a reply's attachments can take a while.
+export const maxDuration = 60;
 
 const header = (req: NextRequest, name: string) =>
   req.headers.get(`svix-${name}`) ?? req.headers.get(`webhook-${name}`) ?? "";
