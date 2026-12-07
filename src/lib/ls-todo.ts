@@ -20,3 +20,23 @@ export function parseTodoInput(b: Record<string, unknown>, userIds: string[]): T
   if (!what) return { error: "Say what the task is." };
   return { propertyId, userId, date: b.date, priority: b.priority as Priority, what };
 }
+
+// What to tell Claude in Chrome (logged into LeadSimple) to create the waiting
+// tasks as manual LeadSimple tasks. `pageUrl` = Meetings → LS tasks.
+export function claudeChromePrompt(pageUrl: string): string {
+  return [
+    `Create my waiting LeadSimple tasks from PM Central.`,
+    ``,
+    `1. Open ${pageUrl} — the tasks under "Waiting for LeadSimple".`,
+    `2. Do them one at a time. For each, in LeadSimple (https://app.leadsimple.com/v2/tasks) click Add Task and fill in:`,
+    `   - Description: the task text exactly as written.`,
+    `   - Assigned to: the person shown.`,
+    `   - Due date: the date shown.`,
+    `   - Priority: the flag shown (P1, P2 or P3).`,
+    `   - Related record: search the property address and pick that property's deal. If there's no deal for it, leave it blank and add " — <property address>" to the end of the description.`,
+    `   Save the task.`,
+    `3. Back in PM Central, click "Mark done" on that task before starting the next one.`,
+    ``,
+    `If the person or anything else doesn't match, skip that task (don't mark it done) and tell me. When you're finished, give me a short list of what you created.`,
+  ].join("\n");
+}
