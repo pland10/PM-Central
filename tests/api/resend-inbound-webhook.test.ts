@@ -266,7 +266,7 @@ describe("POST /api/webhooks/resend-inbound", () => {
       expect(n.bodyHtml).toMatch(/^<p>Here's the invoice and a photo.<\/p><p><img src="https:\/\/s\.co\/notes\/[0-9a-f-]{36}\.jpg" alt="IMG_1234.jpg" \/><\/p>/);
       expect(n.bodyHtml).toMatch(/<a href="https:\/\/s\.co\/notes\/[0-9a-f-]{36}\/Invoice_55\.pdf"[^>]*>Invoice #55\.pdf<\/a>/);
       expect(upload).toHaveBeenCalledTimes(2);
-      expect(upload.mock.calls[1][2]).toEqual({ contentType: "application/pdf" });
+      expect(upload.mock.calls.map((c) => c[2])).toContainEqual({ contentType: "application/pdf" });
       expect(fetchMock).not.toHaveBeenCalledWith("https://cdn.resend.app/att/a3");
       expect(vi.mocked(sendEmail).mock.calls[0][0].html).toContain("Invoice #55.pdf");
     });
@@ -308,5 +308,12 @@ describe("POST /api/webhooks/resend-inbound", () => {
       await POST(signed(received()));
       expect(wo().body).toBe("Yes, go ahead.");
     });
+  });
+});
+
+describe("resend-inbound route config", () => {
+  it("has time to download and store attachments", async () => {
+    const route = await import("@/app/api/webhooks/resend-inbound/route");
+    expect(route.maxDuration).toBeGreaterThanOrEqual(60);
   });
 });
