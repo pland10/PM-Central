@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 type Photo = { id: number; url: string | null; original_name: string | null };
+type Owner = { name: string; email: string };
+type Send = { kind: "office" | "owner"; sentBy: string | null; recipients: string[]; sentAt: string };
 
 function fmtSent(iso: string): string {
   return new Date(iso).toLocaleString("en-US", {
@@ -20,12 +22,17 @@ export function CompleteAndSend({
   sentAt: initialSentAt,
   ownerMessage: initialMessage,
   savedPhotoIds,
+  owners = null,
+  sends = [],
 }: {
   id: number;
   photos: Photo[];
   sentAt: string | null;
   ownerMessage?: string | null;
   savedPhotoIds?: number[] | null;
+  // The property's owners from Rentvine, or null when this person can't send to owners.
+  owners?: Owner[] | null;
+  sends?: Send[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -42,6 +49,9 @@ export function CompleteAndSend({
   const [error, setError] = useState<string | null>(null);
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const [sentAt, setSentAt] = useState<string | null>(initialSentAt);
+  const [target, setTarget] = useState<"office" | "owner">("office");
+  const [ownerPick, setOwnerPick] = useState<Set<string>>(() => new Set((owners ?? []).map((o) => o.email)));
+  const lastOwner = sends.find((x) => x.kind === "owner");
 
   function toggle(pid: number) {
     setSelected((prev) => {
@@ -82,7 +92,11 @@ export function CompleteAndSend({
       const res = await fetch(`/api/inspections/${id}/send-summary`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ photoIds: [...selected], ownerMessage: message }),
+        body: JSON.stringify({
+          photoIds: [...selected],
+          ownerMessage: message,
+          ...(target === "owner" ? { toOwners: [...ownerPick] } : {}),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -108,15 +122,65 @@ export function CompleteAndSend({
         {sentAt ? "Re-send summary" : "Complete & send"}
       </button>
       {sentAt && <span className="text-[11px] text-slate-400">Summary sent {fmtSent(sentAt)}</span>}
+      {lastOwner && (
+        <span className="text-[11px] text-slate-400" title={sends.filter((x) => x.kind === "owner").map((x) => `${fmtSent(x.sentAt)} by ${x.sentBy ?? "?"}${x.recipients.length ? ` to ${x.recipients.join(", ")}` : ""}`).join("\n")}>
+          Sent to owner {fmtSent(lastOwner.sentAt)}
+          {lastOwner.sentBy ? ` by ${lastOwner.sentBy.split("@")[0]}` : ""}
+        </span>
+      )}
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-5 shadow-xl">
             <h2 className="text-base font-semibold text-slate-800">Send inspection summary</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Emails a summary (details, checklist, work items) to the inspections inbox. Add a
+              Emails a summary (details, checklist, notes, work items) to the inspections inbox. Add a
               message to the owner and choose which photos to attach. You can save without sending.
             </p>
+
+            {owners !== null && (
+              <div className="mt-4">
+                <span className="text-xs font-medium text-slate-500">Send to</span>
+                <div className="mt-1 flex gap-4 text-sm text-slate-700">
+                  <label className="flex items-center gap-1.5">
+                    <input type="radio" checked={target === "office"} onChange={() => setTarget("office")} />
+                    Office inbox
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    <input type="radio" checked={target === "owner"} onChange={() => setTarget("owner")} />
+                    Owner (office gets a copy)
+                  </label>
+                </div>
+                {target === "owner" &&
+                  (owners.length === 0 ? (
+                    <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-700">
+                      No owner email on file for this property in Rentvine.
+                    </p>
+                  ) : (
+                    <div className="mt-2 space-y-1">
+                      {owners.map((o) => (
+                        <label key={o.email} className="flex items-center gap-2 text-sm text-slate-700">
+                          <input
+                            type="checkbox"
+                            aria-label={`Send to ${o.name}`}
+                            checked={ownerPick.has(o.email)}
+                            onChange={() =>
+                              setOwnerPick((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(o.email)) next.delete(o.email);
+                                else next.add(o.email);
+                                return next;
+                              })
+                            }
+                          />
+                          {o.name} <span className="text-slate-400">{o.email}</span>
+                        </label>
+                      ))}
+                      <p className="text-xs text-slate-500">The owner sees the whole summary, including the inspector&apos;s notes.</p>
+                    </div>
+                  ))}
+              </div>
+            )}
 
             <label className="mt-4 block">
               <span className="text-xs font-medium text-slate-500">Message to owner</span>
@@ -199,12 +263,12 @@ export function CompleteAndSend({
               </button>
               <button
                 onClick={send}
-                disabled={busyAny}
+                disabled={busyAny || (target === "owner" && ownerPick.size === 0)}
                 className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
               >
                 {busy === "send"
                   ? "Sending…"
-                  : `Send${selected.size ? ` (${selected.size} photo${selected.size === 1 ? "" : "s"})` : ""}`}
+                  : `Send${target === "owner" ? " to owner" : ""}${selected.size ? ` (${selected.size} photo${selected.size === 1 ? "" : "s"})` : ""}`}
               </button>
             </div>
           </div>

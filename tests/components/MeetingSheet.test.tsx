@@ -175,3 +175,29 @@ describe("MeetingSheet", () => {
     await vi.waitFor(() => expect(box).not.toBeChecked());
   });
 });
+
+describe("MeetingSheet — LeadSimple task button", () => {
+  it("each house gets a + LS task button for editors; it opens the popup with that house's note", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ users: [] }) })));
+    const user = userEvent.setup();
+    render(
+      <MeetingSheet
+        date="2026-11-23"
+        dateOptions={["2026-11-23"]}
+        rentals={[row({ id: "a", label: "1 A St", note: "Fix the gate" })]}
+        squatterWatch={[]}
+        removed={[]}
+        canCreateLsTask
+      />
+    );
+    await user.click(screen.getByRole("button", { name: "LS task for 1 A St" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByLabelText(/what/i)).toHaveValue("Fix the gate");
+    vi.unstubAllGlobals();
+  });
+
+  it("no button without edit access", () => {
+    render(<MeetingSheet date="2026-11-23" dateOptions={["2026-11-23"]} rentals={[row({ id: "a", label: "1 A St" })]} squatterWatch={[]} removed={[]} />);
+    expect(screen.queryByRole("button", { name: /LS task/ })).not.toBeInTheDocument();
+  });
+});

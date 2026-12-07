@@ -10,6 +10,7 @@ export type EmailAttachment = {
 
 export type SendEmailInput = {
   to: string | string[];
+  cc?: string | string[];
   subject: string;
   html: string;
   from?: string;
@@ -37,6 +38,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
     subject: input.subject,
     html: input.html,
   };
+  if (input.cc && input.cc.length) body.cc = Array.isArray(input.cc) ? input.cc : [input.cc];
   if (input.replyTo) body.reply_to = input.replyTo;
   if (input.attachments?.length) {
     body.attachments = input.attachments.map((a) => ({

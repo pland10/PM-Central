@@ -56,6 +56,7 @@ export const CATALOG: Area[] = [
 
   // ── Actions ──────────────────────────────────────────────────────────────
   { key: "actions.rentReminders", section: "Actions", label: "Send rent reminders to tenants", levels: ["edit"], sensitive: true, legacy: all },
+  { key: "actions.ownerInspectionEmail", section: "Actions", label: "Send inspection summaries to owners", description: "Email an inspection summary to the property's owners from Rentvine (the office gets a copy)", levels: ["edit"], sensitive: true, legacy: admin },
   { key: "accounting.approve", section: "Actions", label: "Approve owner draws", parent: "accounting", levels: ["edit"], sensitive: true, legacy: "approver" },
   { key: "actions.delete", section: "Actions", label: "Delete records & moderate notes", description: "Delete inspections, photos, receipts; edit or delete other people's notes", levels: ["edit"], sensitive: true, legacy: admin },
 
