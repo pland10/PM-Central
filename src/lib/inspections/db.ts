@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { syncInspectionProperties } from "./property-sync";
 import type {
   InspectionRow,
   ChecklistItem,
@@ -363,6 +364,8 @@ export type InspectionMetaTables = {
 };
 
 export async function getInspectionMetaTables(): Promise<InspectionMetaTables> {
+  // Add any active Rentvine property the list doesn't have yet (best-effort).
+  await syncInspectionProperties(prisma);
   const [props, reasons, services, instr, links] = await Promise.all([
     prisma.inspectProperty.findMany({
       select: { id: true, name: true, address: true },

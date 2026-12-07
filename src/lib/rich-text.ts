@@ -33,7 +33,7 @@ export function htmlToPlain(html: string): string {
   const marked = (html ?? "")
     .replace(/<img\b[^>]*>/gi, "[picture]")
     .replace(/<li\b[^>]*>/gi, "\n• ")
-    .replace(/<\/(p|li|h3|h4|blockquote)>/gi, "\n")
+    .replace(/<\/(p|li|h3|h4|blockquote|div|tr)>/gi, "\n")
     .replace(/<br\s*\/?>/gi, "\n");
   const text = sanitizeHtml(marked, { allowedTags: [], allowedAttributes: {} });
   return text

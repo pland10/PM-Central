@@ -11,6 +11,7 @@ import { getTech } from "@/lib/work-order-tech-db";
 import { notifyWorkOrderNote } from "@/lib/notify-wo-updated";
 import { apiGuard, getAccess } from "@/lib/access/access";
 import { readNoteBody } from "@/lib/rich-text";
+import { noteReplyTo } from "@/lib/note-reply-send";
 
 const readBody = (b: { body?: unknown; bodyHtml?: unknown } | null) => readNoteBody(b, normalizeNoteBody);
 
@@ -179,17 +180,22 @@ export async function POST(req: NextRequest) {
 
     if (recipients.length === 0) return NextResponse.json({ note, emailed: false }, { status: 201 });
 
-    const mail = noteEmail({
+    const context = {
       number,
       issue: wo.title || wo.name || "Work order",
       property: wo.property_address ?? "",
-      author,
-      body,
-      bodyHtml: html,
       appUrl: `${req.nextUrl.origin}/maintenance`,
       leadSimpleUrl: wo.link ?? undefined,
+    };
+    // Replies go into this thread when reply-by-email is set up (src/lib/note-reply-send.ts).
+    const replyTo = await noteReplyTo({
+      kind: "wo",
+      thread: { woId: found.id, woNumber: number },
+      context,
+      participants: [user.email ?? "", ...recipients],
     });
-    const sent = await sendEmail({ to: recipients, ...mail, replyTo: user.email ?? undefined });
+    const mail = noteEmail({ ...context, author, body, bodyHtml: html, replyToApp: !!replyTo });
+    const sent = await sendEmail({ to: recipients, ...mail, replyTo: replyTo ?? user.email ?? undefined });
     if (!sent.ok) {
       return NextResponse.json({ note, emailed: false, emailError: sent.error }, { status: 201 });
     }

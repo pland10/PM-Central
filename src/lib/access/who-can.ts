@@ -6,10 +6,10 @@ import { getInspectionsDb } from "@/lib/inspections/supabase";
 
 // Everyone (by lower-cased email) who may see `key` once Admin → Access
 // enforcement is on: owners (ACCESS_OWNER_EMAILS, or admins until it's set)
-// plus people whose role grants it. Returns null while enforcement is off —
+// plus people whose role grants it (at least `level`). Returns null while enforcement is off —
 // callers then keep their old rule. Used for who gets emails / alerts that
 // carry sensitive data.
-export async function emailsWithAccess(key: string): Promise<Set<string> | null> {
+export async function emailsWithAccess(key: string, level: "view" | "edit" = "view"): Promise<Set<string> | null> {
   if (!ENFORCEMENT_READY) return null;
   const on = await getEnforcement().catch(() => true); // can't tell → treat as on (fail closed)
   if (!on) return null;
@@ -26,7 +26,8 @@ export async function emailsWithAccess(key: string): Promise<Set<string> | null>
     if (!e) continue;
     const owner = owners.size ? owners.has(e) : isAdmin((u.app_metadata ?? {}) as Record<string, unknown>);
     const role = roles.find((r) => r.id === userRoles.get(e));
-    if (owner || (role && levelFor(CATALOG, role.grants, key) !== "none")) out.add(e);
+    const has = role ? levelFor(CATALOG, role.grants, key) : "none";
+    if (owner || (level === "edit" ? has === "edit" : has !== "none")) out.add(e);
   }
   return out;
 }

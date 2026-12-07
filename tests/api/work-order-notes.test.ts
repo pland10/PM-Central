@@ -9,6 +9,7 @@ vi.mock("@/lib/auth/supabase-server", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/staff", () => ({ listStaff: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendEmail: vi.fn() }));
 vi.mock("@/lib/work-order-tech-db", () => ({ getTech: vi.fn(async () => null) }));
+vi.mock("@/lib/note-reply-db", () => ({ saveReplyThread: vi.fn(async () => {}) }));
 vi.mock("@/lib/notify-wo-updated", () => ({ notifyWorkOrderNote: vi.fn(async () => ({ notified: false })) }));
 
 import { prisma } from "@/lib/prisma";
@@ -17,6 +18,7 @@ import { listStaff } from "@/lib/staff";
 import { sendEmail } from "@/lib/email";
 import { getTech } from "@/lib/work-order-tech-db";
 import { notifyWorkOrderNote } from "@/lib/notify-wo-updated";
+import { saveReplyThread } from "@/lib/note-reply-db";
 import { DELETE, GET, PATCH, POST } from "@/app/api/work-orders/notes/route";
 
 const queryRaw = vi.mocked(prisma.$queryRaw);
@@ -146,6 +148,44 @@ describe("/api/work-orders/notes", () => {
     expect((await post({ woId: "abc", body: "  " })).status).toBe(400);
     queryRaw.mockImplementation(routeQueries([[/FROM work_orders WHERE source_id/, []]]) as never);
     expect((await post({ woId: "nope", body: "hi" })).status).toBe(404);
+  });
+
+  describe("reply by email", () => {
+    afterEach(() => {
+      delete process.env.NOTE_REPLY_DOMAIN;
+      delete process.env.RESEND_WEBHOOK_SECRET;
+    });
+
+    it("keeps replying to the author until it's set up", async () => {
+      await post({ woId: "abc", body: "Call the plumber", emailTo: ["jasper@pmi.com"] });
+      expect(vi.mocked(sendEmail).mock.calls[0][0].replyTo).toBe("paul@pmi.com");
+      expect(saveReplyThread).not.toHaveBeenCalled();
+    });
+
+    it("sends replies to the thread's own address once set up, and says so in the email", async () => {
+      process.env.NOTE_REPLY_DOMAIN = "reply.pmilighthouse.app";
+      process.env.RESEND_WEBHOOK_SECRET = "whsec_x";
+      await post({ woId: "abc", body: "Call the plumber", emailTo: ["jasper@pmi.com"] });
+      const mail = vi.mocked(sendEmail).mock.calls[0][0];
+      expect(mail.replyTo).toMatch(/^reply\+[a-z0-9]{24}@reply\.pmilighthouse\.app$/);
+      expect(mail.html).toContain("Reply to this email to add your answer to the notes");
+      const saved = vi.mocked(saveReplyThread).mock.calls[0][0];
+      expect(mail.replyTo).toContain(saved.token);
+      expect(saved).toMatchObject({
+        kind: "wo",
+        thread: { woId: "abc", woNumber: "100480" },
+        participants: ["paul@pmi.com", "jasper@pmi.com"],
+        context: { number: "100480", issue: "Garage door wire broke", property: "109 Chase Road" },
+      });
+    });
+
+    it("falls back to the author if saving the thread fails", async () => {
+      process.env.NOTE_REPLY_DOMAIN = "reply.pmilighthouse.app";
+      process.env.RESEND_WEBHOOK_SECRET = "whsec_x";
+      vi.mocked(saveReplyThread).mockRejectedValueOnce(new Error("db down"));
+      await post({ woId: "abc", body: "x", emailTo: ["jasper@pmi.com"] });
+      expect(vi.mocked(sendEmail).mock.calls[0][0].replyTo).toBe("paul@pmi.com");
+    });
   });
 
   describe("rich text (bodyHtml)", () => {
