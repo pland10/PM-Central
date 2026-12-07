@@ -22,11 +22,11 @@ const who = async () => {
   return u?.name || u?.email || "PM Central";
 };
 
-export async function GET(req?: NextRequest) {
+export async function GET(req: NextRequest) {
   const noAccess = await apiGuard(["meetings", "view"]);
   if (noAccess) return noAccess;
   try {
-    if (req?.nextUrl.searchParams.get("queue")) return NextResponse.json(await listLsTasks());
+    if (req.nextUrl.searchParams.get("queue")) return NextResponse.json(await listLsTasks());
     return NextResponse.json({ users: await listLsUsers() });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't load." }, { status: 502 });
