@@ -323,6 +323,18 @@ export const ADMIN_NAV_ITEMS: { href: string; label: string; need: "admin" | "ac
     ),
   },
   {
+    href: "/admin/resend-notes",
+    label: "Resend note emails",
+    need: "admin",
+    icon: (
+      <>
+        <path d="M22 7 12 13 2 7" />
+        <rect x="2" y="4" width="20" height="16" rx="2" />
+        <path d="M16 17h6m-3-3 3 3-3 3" />
+      </>
+    ),
+  },
+  {
     href: "/admin/menu",
     label: "Menu",
     need: "admin",
