@@ -32,10 +32,74 @@ export function replyToken(addresses: string[], domain: string): string | null {
   return null;
 }
 
+// Signature lines: contact details (phone, email, website, street address,
+// "Office:"-style labels, "a | b" lines) — short, and not a sentence.
+const PHONE = /(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]\d{4}/;
+const EMAIL = /[^\s@]+@[^\s@]+\.[a-z]{2,}/i;
+const WEB = /(https?:\/\/|www\.)\S+|\b[a-z0-9-]+\.(com|net|org|app|io|us|co)\b/i;
+const STREET = /^\d+\s+\S.*\b(st|street|ave|avenue|rd|road|blvd|boulevard|ln|lane|dr|drive|ct|court|suite|ste|pl|place|hwy|highway|way|pkwy|parkway)\b/i;
+const LABEL = /^(o|c|m|t|f|p|ph|tel|cell|office|mobile|phone|fax|direct|main)\s*[:.]/i;
+const words = (l: string) => l.trim().split(/\s+/).filter(Boolean).length;
+const isSentence = (l: string) => /[.!?]$/.test(l.trim()) && !WEB.test(l) && !EMAIL.test(l);
+function isContactLine(l: string): boolean {
+  const t = l.trim();
+  if (!t || t.length > 90 || words(t) > 12 || isSentence(t)) return false;
+  return PHONE.test(t) || EMAIL.test(t) || WEB.test(t) || STREET.test(t) || LABEL.test(t) || / \| /.test(t);
+}
+// A name / title / company line: a few words, no sentence or sign-off punctuation.
+const isShortLine = (l: string) => {
+  const t = l.trim();
+  return !!t && t.length <= 50 && words(t) <= 6 && !/[.!?,:;]$/.test(t);
+};
+const norm = (l: string) => l.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+function isNameLine(l: string, name: string): boolean {
+  const n = norm(name);
+  const t = norm(l);
+  if (!n || !t) return false;
+  const first = n.split(" ")[0];
+  // "Paul", "Paul Landman", "Paul Landman | Owner", "Paul Landman, CPM"
+  return t === n || t === first || (l.trim().length <= 60 && t.startsWith(`${n} `));
+}
+
+// Drop a signature at the end of a reply that has no "--" line: from the
+// sender's name down (when only signature lines follow it), or else a trailing
+// block of contact lines plus the name/company lines just above it. Never
+// removes everything.
+function stripSignature(lines: string[], name: string): string[] {
+  const idx = lines.map((l, i) => (l.trim() ? i : -1)).filter((i) => i >= 0);
+  if (idx.length < 2) return lines;
+  const tail = idx.slice(-10);
+  if (name) {
+    for (let j = tail.length - 1; j >= 0; j--) {
+      const k = tail[j];
+      if (k === idx[0] || !isNameLine(lines[k], name)) continue;
+      const after = lines.slice(k + 1).filter((l) => l.trim());
+      if (after.length <= 9 && after.every((l) => isContactLine(l) || isShortLine(l))) return lines.slice(0, k);
+    }
+  }
+  let cut = lines.length;
+  let contacts = 0;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].trim()) continue;
+    if (!isContactLine(lines[i])) break;
+    contacts++;
+    cut = i;
+  }
+  if (!contacts) return lines;
+  for (let n = 0, i = cut - 1; i >= 0 && n < 3; i--) {
+    if (!lines[i].trim()) continue;
+    if (!isShortLine(lines[i])) break;
+    cut = i;
+    n++;
+  }
+  return lines.slice(0, cut).some((l) => l.trim()) ? lines.slice(0, cut) : lines;
+}
+
 // The new part of a reply: everything above the quoted earlier email, minus
 // the signature. Handles Gmail ("On … wrote:"), Outlook (separator line,
-// From:/Sent: block, "Original Message") and "> " quoting.
-export function extractReply(text: string): string {
+// From:/Sent: block, "Original Message") and "> " quoting; signatures after a
+// "--" line, or (given the sender's name) a name + contact-details block.
+export function extractReply(text: string, senderName = ""): string {
   const lines = (text ?? "").replace(/\r\n?/g, "\n").split("\n");
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
@@ -51,7 +115,7 @@ export function extractReply(text: string): string {
     if (/^Sent from my \w+/i.test(t) || /^Get Outlook for /i.test(t)) continue;
     out.push(line.replace(/\s+$/, ""));
   }
-  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return stripSignature(out, senderName).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

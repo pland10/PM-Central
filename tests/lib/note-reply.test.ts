@@ -40,6 +40,26 @@ describe("extractReply", () => {
     expect(extractReply("Call the plumber\n-- \nPaul Landman\nPMI")).toBe("Call the plumber");
   });
 
+  it("drops a signature with no '--' line: the sender's name and the contact lines under it", () => {
+    const sig = "Yes, go ahead with the repair.\n\nThanks,\nPaul Landman\nOwner | PMI Lighthouse\nO: (631) 555-0142 | C: 631.555.0199\npaul@pmilighthouse.com\nwww.pmilighthouse.com\n123 Main Street, Suite 4, Huntington, NY 11743";
+    expect(extractReply(sig, "Paul Landman")).toBe("Yes, go ahead with the repair.\n\nThanks,");
+    // First name only, after an Outlook-style quote cut.
+    expect(extractReply("Approved.\n\nPaul\nPMI Lighthouse\n631-555-0142\n\nFrom: PMI Lighthouse\nSent: Monday", "Paul Landman")).toBe("Approved.");
+  });
+
+  it("drops a trailing block of contact lines even without the name", () => {
+    expect(extractReply("Done, invoice attached.\n\nPMI Lighthouse\nOffice: 631-555-0142\nwww.pmilighthouse.com", "Paul Landman")).toBe(
+      "Done, invoice attached."
+    );
+  });
+
+  it("leaves the message alone when it's not a signature", () => {
+    // A phone number or the name inside the message itself stays.
+    expect(extractReply("Call the tenant at 631-555-0142 before 5pm.", "Paul Landman")).toBe("Call the tenant at 631-555-0142 before 5pm.");
+    expect(extractReply("Paul said the roof is fine.\nPlease close it out.", "Paul Landman")).toBe("Paul said the roof is fine.\nPlease close it out.");
+    expect(extractReply("ok", "Paul Landman")).toBe("ok");
+  });
+
   it("stops at the first quoted line", () => {
     expect(extractReply("ok\n> old")).toBe("ok");
   });

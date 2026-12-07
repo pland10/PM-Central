@@ -91,7 +91,7 @@ export async function handleInboundEmail(e: ReceivedEmailEvent): Promise<{ statu
     // Gmail/Outlook leave "[image: x.jpg]" where a picture was; the picture
     // itself comes from the attachments.
     const text = normalizeNoteBody(
-      extractReply(email.text ?? htmlReply(email.html ?? ""))
+      extractReply(email.text ?? htmlReply(email.html ?? ""), me.name)
         .split("\n")
         .filter((l) => !/^\s*\[(image|picture|cid)[^\]]*\]\s*$/i.test(l))
         .join("\n"),
