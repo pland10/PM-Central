@@ -16,6 +16,7 @@ import {
 } from "@/lib/owner-draw-notes-db";
 import { apiGuard, getAccess } from "@/lib/access/access";
 import { readNoteBody } from "@/lib/rich-text";
+import { noteReplyTo } from "@/lib/note-reply-send";
 
 // Notes on an owner's draws (Accounting → Owner Draws → Notes), like the Bank
 // Transactions notes. Accounting users only.
@@ -123,15 +124,11 @@ export async function POST(req: NextRequest) {
     const note = await addOwnerDrawNote({ portfolioId, month, body, bodyHtml: html, authorEmail: user?.email ?? "", authorName: author });
     if (recipients.length === 0) return NextResponse.json({ note, emailed: false }, { status: 201 });
 
-    const mail = ownerDrawNoteEmail({
-      name: name || `Portfolio ${portfolioId}`,
-      month,
-      author,
-      body,
-      bodyHtml: html,
-      appUrl: `${req.nextUrl.origin}/accounting/owner-draws?month=${month}`,
-    });
-    const sent = await sendEmail({ to: recipients, ...mail, replyTo: user?.email ?? undefined });
+    const context = { name: name || `Portfolio ${portfolioId}`, month, appUrl: `${req.nextUrl.origin}/accounting/owner-draws?month=${month}` };
+    // Replies go into this thread when reply-by-email is set up (src/lib/note-reply-send.ts).
+    const replyTo = await noteReplyTo({ kind: "draw", thread: { portfolioId, month }, context, participants: [user?.email ?? "", ...recipients] });
+    const mail = ownerDrawNoteEmail({ ...context, author, body, bodyHtml: html, replyToApp: !!replyTo });
+    const sent = await sendEmail({ to: recipients, ...mail, replyTo: replyTo ?? user?.email ?? undefined });
     if (!sent.ok) return NextResponse.json({ note, emailed: false, emailError: sent.error }, { status: 201 });
     const emailedTo = recipients.join(", ");
     await markOwnerDrawNoteEmailed(note.id, emailedTo);
