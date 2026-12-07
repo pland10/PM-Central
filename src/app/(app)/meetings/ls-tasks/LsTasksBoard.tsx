@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { LINK_LABEL, claudeChromePrompt, type LinkTo } from "@/lib/ls-todo";
 import type { QueuedTask } from "@/lib/ls-task-queue-db";
+import { LsTaskDialog } from "../LsTaskDialog";
 
 // Meetings → LS tasks: tasks from the "+ LS task" button waiting to be created
 // in LeadSimple (its API can't create manual tasks). Claude in Chrome, logged
@@ -31,6 +32,20 @@ export function LsTasksBoard({
   const [done, setDone] = useState(initialDone);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState<QueuedTask | null>(null);
+
+  async function reload() {
+    try {
+      const res = await fetch("/api/meetings/ls-task?queue=1");
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(d.pending)) {
+        setPending(d.pending);
+        setDone(Array.isArray(d.done) ? d.done : []);
+      }
+    } catch {
+      /* keep what's shown */
+    }
+  }
 
   async function setDoneState(t: QueuedTask, isDone: boolean) {
     setError("");
@@ -138,6 +153,14 @@ export function LsTasksBoard({
                   <div className="flex shrink-0 gap-2">
                     <button
                       type="button"
+                      onClick={() => setEditing(t)}
+                      aria-label={`Edit: ${t.what}`}
+                      className="rounded-md border border-slate-300 px-2.5 py-1 text-xs text-slate-600 hover:border-brand-400 hover:text-brand-700"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setDoneState(t, true)}
                       aria-label={`Mark done: ${t.what}`}
                       className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
@@ -159,6 +182,19 @@ export function LsTasksBoard({
           ))}
         </div>
       </section>
+
+      {editing && (
+        <LsTaskDialog
+          propertyId={editing.propertyId}
+          label={editing.propertyLabel}
+          note=""
+          meetingDate={editing.meetingDate ?? editing.dueDate}
+          today={new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" })}
+          existing={editing}
+          onSaved={reload}
+          onClose={() => setEditing(null)}
+        />
+      )}
 
       <details className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <summary className="cursor-pointer text-sm font-medium text-slate-600">Done ({done.length})</summary>

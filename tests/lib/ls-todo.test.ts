@@ -18,3 +18,23 @@ describe("LeadSimple task from the meeting", () => {
   });
 
 });
+
+import { nameMismatch } from "@/lib/ls-todo";
+
+describe("nameMismatch (text says JASPER: but it's assigned to someone else)", () => {
+  const users = [
+    { id: "j", name: "Jasper Jed Belen" },
+    { id: "r", name: "John Ray 2 Belen" },
+    { id: "p", name: "Pam Landman" },
+  ];
+  it("flags a name prefix that's another person", () => {
+    expect(nameMismatch("JASPER: Please check the bills", "r", users)).toEqual({ said: "Jasper", picked: "John Ray 2 Belen", suggest: "j" });
+    expect(nameMismatch("john ray - call the vendor", "p", users)).toMatchObject({ said: "John Ray", suggest: "r" });
+  });
+  it("is fine when the prefix is the person picked, or not a person at all", () => {
+    expect(nameMismatch("Jasper: Please check the bills", "j", users)).toBeNull();
+    expect(nameMismatch("NOTE: roof inspection Friday", "r", users)).toBeNull();
+    expect(nameMismatch("Fix the gutter", "r", users)).toBeNull();
+    expect(nameMismatch("Pam to call the tenant", "r", users)).toBeNull(); // no "Name:" prefix
+  });
+});

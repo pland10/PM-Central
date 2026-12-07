@@ -73,3 +73,53 @@ describe("LsTaskDialog", () => {
     expect(within(dialog).getByText(/pick who/i)).toBeInTheDocument();
   });
 });
+
+describe("LsTaskDialog — name check and edit", () => {
+  it("warns when the text names someone else, offers the fix, and asks before saving anyway", async () => {
+    fetchMock.mockImplementation(async (_u: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? { ok: true, json: async () => ({ ok: true, task: { id: 1 } }) }
+        : { ok: true, json: async () => ({ users: [{ id: "j", name: "Jasper Jed Belen" }, { id: "r", name: "John Ray 2 Belen" }] }) }
+    );
+    localStorage.setItem("pmi.lsTaskUser", "r"); // remembered from last time
+    const user = userEvent.setup();
+    render(<LsTaskDialog propertyId="p1" label="161 Smithtown" note="JASPER: check the bills" meetingDate="2026-12-07" today="2026-12-07" onClose={() => {}} />);
+    const dialog = screen.getByRole("dialog");
+    expect(await within(dialog).findByText(/says Jasper but it's assigned to John Ray 2 Belen/i)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Save anyway" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: /assign to jasper jed belen/i }));
+    expect(within(dialog).queryByText(/says Jasper/i)).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Save for LeadSimple" })).toBeInTheDocument();
+  });
+
+  it("edits a waiting task: starts with its values and saves the changes", async () => {
+    fetchMock.mockImplementation(async (_u: string, init?: RequestInit) =>
+      init?.method === "PATCH"
+        ? { ok: true, json: async () => ({ ok: true, task: { id: 9 } }) }
+        : { ok: true, json: async () => ({ users: [{ id: "j", name: "Jasper Jed Belen" }, { id: "r", name: "John Ray 2 Belen" }] }) }
+    );
+    const onSaved = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <LsTaskDialog
+        propertyId="p1"
+        label="161 Smithtown"
+        note=""
+        meetingDate="2026-12-07"
+        today="2026-12-07"
+        onClose={() => {}}
+        existing={{ id: 9, what: "JASPER: check the bills", assigneeId: "r", dueDate: "2026-12-14", priority: "P2", linkTo: "owner" }}
+        onSaved={onSaved}
+      />
+    );
+    const dialog = screen.getByRole("dialog");
+    await within(dialog).findByRole("option", { name: "Jasper Jed Belen" });
+    expect(within(dialog).getByLabelText(/what/i)).toHaveValue("JASPER: check the bills");
+    expect(within(dialog).getByLabelText(/due/i)).toHaveValue("2026-12-14");
+    await user.selectOptions(within(dialog).getByLabelText(/for/i), "j");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    const call = fetchMock.mock.calls.find((c) => c[1]?.method === "PATCH")!;
+    expect(JSON.parse(call[1].body)).toEqual({ id: 9, userId: "j", date: "2026-12-14", priority: "P2", what: "JASPER: check the bills", linkTo: "owner" });
+    expect(onSaved).toHaveBeenCalled();
+  });
+});
