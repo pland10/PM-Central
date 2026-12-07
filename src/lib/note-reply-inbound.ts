@@ -1,7 +1,7 @@
 import { sendEmail } from "@/lib/email";
 import { normalizeNoteBody } from "@/lib/work-order-notes";
 import { htmlToPlain, sanitizeNoteHtml } from "@/lib/rich-text";
-import { emailAddress, senderVerified, extractReply, replyAddress, replyToHtml, replyToken } from "@/lib/note-reply";
+import { authSummary, emailAddress, senderVerified, extractReply, replyAddress, replyToHtml, replyToken } from "@/lib/note-reply";
 import { claimInbound, getReplyThread, releaseInbound, setInboundOutcome } from "@/lib/note-reply-db";
 import { noteReplyDomain } from "@/lib/note-reply-send";
 import { REPLY_KINDS } from "@/lib/note-reply-kinds";
@@ -83,7 +83,10 @@ export async function handleInboundEmail(e: ReceivedEmailEvent): Promise<{ statu
     if (editors && !editors.has(from)) return await done("rejected: sender can't add notes there");
 
     const email = await fetchReceived(e.email_id);
-    if (!senderVerified(email.headers, from)) return await done("rejected: sender not verified (DKIM/DMARC)");
+    if (!senderVerified(email.headers, from)) {
+      console.warn(`[note-reply] ${e.email_id}: auth results: ${authSummary(email.headers)}`);
+      return await done("rejected: sender not verified (DKIM/DMARC/SPF)");
+    }
 
     // Gmail/Outlook leave "[image: x.jpg]" where a picture was; the picture
     // itself comes from the attachments.
