@@ -2,7 +2,13 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Access is checked by apiGuard (tests/lib/access); these tests cover the route itself.
-vi.mock("@/lib/access/access", async (orig) => ({ ...(await orig<object>()), apiGuard: async () => null }));
+let canOwnerEmail = true;
+vi.mock("@/lib/access/access", async (orig) => ({
+  ...(await orig<object>()),
+  apiGuard: async () => null,
+  getAccess: async () => ({ can: (k: string) => k === "actions.ownerInspectionEmail" && canOwnerEmail }),
+}));
+vi.mock("@/lib/inspections/owner-email", () => ({ inspectionOwners: vi.fn(), logSummarySend: vi.fn() }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: { inspectVisit: { update: vi.fn() } } }));
 vi.mock("@/lib/auth/supabase-server", () => ({ getCurrentUser: vi.fn() }));
@@ -15,6 +21,7 @@ import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { isFeatureEnabled } from "@/config/features";
 import { getInspectionDetail, saveSummaryDraft } from "@/lib/inspections/db";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
+import { inspectionOwners, logSummarySend } from "@/lib/inspections/owner-email";
 import { POST } from "@/app/api/inspections/[id]/send-summary/route";
 import { inspection, property } from "../lib/inspections/fixtures";
 
@@ -52,6 +59,11 @@ function stubPhotos(sizes: Record<string, number | "fail">) {
 const sentEmail = () => vi.mocked(sendEmail).mock.calls[0][0];
 
 beforeEach(() => {
+  canOwnerEmail = true;
+  vi.mocked(inspectionOwners).mockResolvedValue([
+    { name: "Ann Owner", email: "ann@owner.com" },
+    { name: "Bob Owner", email: "bob@owner.com" },
+  ]);
   vi.mocked(isFeatureEnabled).mockReturnValue(true);
   vi.mocked(getCurrentUser).mockResolvedValue({ id: "user-1" } as never);
   vi.mocked(isEmailConfigured).mockReturnValue(true);
@@ -137,5 +149,45 @@ describe("POST /api/inspections/[id]/send-summary", () => {
   it("still succeeds if stamping fails after the email went out", async () => {
     vi.mocked(prisma.inspectVisit.update).mockRejectedValue(new Error("db blip"));
     expect((await send({})).status).toBe(200);
+  });
+
+  describe("send to owner", () => {
+    beforeEach(() => {
+      vi.mocked(getCurrentUser).mockResolvedValue({ id: "user-1", email: "jasper@pmilighthouse.com" } as never);
+      vi.mocked(sendEmail).mockClear();
+    });
+
+    it("emails the chosen owners, copies the office and replies go to the sender", async () => {
+      const res = await send({ photoIds: [1], toOwners: ["ANN@owner.com"] });
+      expect(res.status).toBe(200);
+      const mail = sentEmail();
+      expect(mail.to).toEqual(["ann@owner.com"]);
+      expect(mail.cc).toEqual(["info@pmilighthouse.com"]);
+      expect(mail.replyTo).toBe("jasper@pmilighthouse.com");
+      expect(logSummarySend).toHaveBeenCalledWith(1, "jasper@pmilighthouse.com", ["ann@owner.com"], "owner");
+      expect((await res.json()).to).toEqual(["ann@owner.com"]);
+    });
+
+    it("only sends to the property's owners on file (the client can't add addresses)", async () => {
+      const res = await send({ toOwners: ["evil@example.com"] });
+      expect(res.status).toBe(400);
+      expect(sendEmail).not.toHaveBeenCalled();
+      await send({ toOwners: ["bob@owner.com", "evil@example.com"] });
+      expect(sentEmail().to).toEqual(["bob@owner.com"]);
+    });
+
+    it("needs the 'send inspection summaries to owners' permission", async () => {
+      canOwnerEmail = false;
+      const res = await send({ toOwners: ["ann@owner.com"] });
+      expect(res.status).toBe(403);
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    it("the office send is unchanged and logged as office", async () => {
+      await send({});
+      expect(sentEmail().to).toBe("info@pmilighthouse.com");
+      expect(sentEmail().cc).toBeUndefined();
+      expect(logSummarySend).toHaveBeenCalledWith(1, "jasper@pmilighthouse.com", ["info@pmilighthouse.com"], "office");
+    });
   });
 });

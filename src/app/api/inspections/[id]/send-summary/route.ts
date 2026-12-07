@@ -5,11 +5,17 @@ import { isFeatureEnabled } from "@/config/features";
 import { getInspectionDetail, saveSummaryDraft } from "@/lib/inspections/db";
 import { buildInspectionSummary } from "@/lib/inspections/summary";
 import { sendEmail, isEmailConfigured, type EmailAttachment } from "@/lib/email";
-import { apiGuard } from "@/lib/access/access";
+import { apiGuard, getAccess } from "@/lib/access/access";
+import { inspectionOwners, logSummarySend } from "@/lib/inspections/owner-email";
 
 // Complete & send: email an inspection summary (with the sender-selected photos
 // attached) to the inspections inbox, then stamp summary_sent_at. Needs
 // RESEND_API_KEY; recipient is INSPECTION_SUMMARY_TO (default info@pmilighthouse.com).
+//
+// With `toOwners` (needs Admin → Access "Send inspection summaries to owners"):
+// sent to those owners instead — only addresses on file as the property's
+// owners in Rentvine — with the office copied and replies going to the sender.
+// Every send is logged (inspection_summary_sends).
 export const dynamic = "force-dynamic";
 // Downloads selected photos + sends via Resend — headroom on serverless.
 export const maxDuration = 60;
@@ -41,7 +47,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const body = (await req.json().catch(() => ({}))) as {
     photoIds?: unknown;
     ownerMessage?: unknown;
+    toOwners?: unknown;
   };
+  const wantOwners = Array.isArray(body.toOwners)
+    ? body.toOwners.filter((x): x is string => typeof x === "string").map((x) => x.trim().toLowerCase())
+    : [];
+  if (wantOwners.length && !(await getAccess()).can("actions.ownerInspectionEmail", "edit")) {
+    return NextResponse.json({ error: "You don't have access to send summaries to owners." }, { status: 403 });
+  }
   const selectedIds = Array.isArray(body.photoIds)
     ? body.photoIds.map((n) => Number(n)).filter(Number.isFinite)
     : [];
@@ -50,6 +63,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const detail = await getInspectionDetail(inspectionId);
   if (!detail) return NextResponse.json({ error: "Inspection not found." }, { status: 404 });
+
+  let owners: string[] = [];
+  if (wantOwners.length) {
+    const onFile = new Set((await inspectionOwners(detail.property?.id ?? detail.inspection.property_id)).map((o) => o.email));
+    owners = [...new Set(wantOwners)].filter((e) => onFile.has(e));
+    if (!owners.length) {
+      return NextResponse.json({ error: "No owner email on file for this property in Rentvine." }, { status: 400 });
+    }
+  }
 
   // Fetch the selected photos and attach them (best-effort; skip any that fail
   // or that would push the email over the size cap).
@@ -82,8 +104,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     ownerMessage,
   });
 
-  const to = process.env.INSPECTION_SUMMARY_TO || DEFAULT_TO;
-  const result = await sendEmail({ to, subject, html, attachments });
+  const office = process.env.INSPECTION_SUMMARY_TO || DEFAULT_TO;
+  const me = await getCurrentUser();
+  const result = owners.length
+    ? await sendEmail({ to: owners, cc: [office], replyTo: me?.email || undefined, subject, html, attachments })
+    : await sendEmail({ to: office, subject, html, attachments });
+  const to = owners.length ? owners : office;
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
@@ -99,6 +125,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     await saveSummaryDraft(inspectionId, ownerMessage, selectedIds);
   } catch {
     // email already went out; don't fail the request over the timestamp/draft
+  }
+  try {
+    await logSummarySend(inspectionId, me?.email ?? null, owners.length ? owners : [office], owners.length ? "owner" : "office");
+  } catch (e) {
+    console.error("[inspections] couldn't log the summary send:", e instanceof Error ? e.message : e);
   }
 
   return NextResponse.json({

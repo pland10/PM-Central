@@ -19,6 +19,7 @@ import { MoveInDetailBody } from "../MoveInDetailBody";
 import { PhotoGallery } from "../PhotoGallery";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { requireAccess, getAccess, getDataView } from "@/lib/access/access";
+import { inspectionOwners, listSummarySends, type OwnerRecipient, type SummarySend } from "@/lib/inspections/owner-email";
 
 export const dynamic = "force-dynamic";
 
@@ -52,8 +53,17 @@ export default async function InspectionDetailPage({
 
   // Photos can be deleted by an admin or by the inspection's owner (its creator).
   const me = await getCurrentUser();
-  const canDeletePhotos =
-    (await getAccess()).can("actions.delete", "edit") || (!!me?.id && me.id === insp.created_by_user_id);
+  const access = await getAccess();
+  const canDeletePhotos = access.can("actions.delete", "edit") || (!!me?.id && me.id === insp.created_by_user_id);
+
+  // Send to owner: only for people with that permission (null hides it).
+  const owners: OwnerRecipient[] | null = access.can("actions.ownerInspectionEmail", "edit")
+    ? await inspectionOwners(insp.property_id).catch(() => [])
+    : null;
+  // What's been sent; owner addresses only for people who may see owner contact.
+  const sends: SummarySend[] = (await listSummarySends(insp.id).catch(() => [])).map((x) =>
+    x.kind === "owner" && !view.ownerContact && owners === null ? { ...x, recipients: [] } : x,
+  );
 
   // "Needs attention" follow-up: whether it can become a Rentvine work order
   // (property must be linked) and the prefilled work-order description.
@@ -104,6 +114,8 @@ export default async function InspectionDetailPage({
             sentAt={insp.summary_sent_at}
             ownerMessage={insp.owner_message}
             savedPhotoIds={insp.summary_photo_ids}
+            owners={owners}
+            sends={sends}
           />
         </div>
       </div>
