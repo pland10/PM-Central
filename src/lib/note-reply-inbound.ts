@@ -6,6 +6,7 @@ import { claimInbound, getReplyThread, releaseInbound, setInboundOutcome } from 
 import { noteReplyDomain } from "@/lib/note-reply-send";
 import { REPLY_KINDS } from "@/lib/note-reply-kinds";
 import { emailsWithAccess } from "@/lib/access/who-can";
+import { replyAttachments, type ReplyFiles } from "@/lib/note-reply-attachments";
 
 export const REPLY_TOKEN_DAYS = 90;
 
@@ -27,7 +28,12 @@ export type ReceivedEmailEvent = {
   received_for?: string[];
 };
 
-type ReceivedEmail = { text: string | null; html: string | null; headers: Record<string, string> | null };
+type ReceivedEmail = {
+  text: string | null;
+  html: string | null;
+  headers: Record<string, string> | null;
+  attachments?: { id: string }[] | null;
+};
 
 async function fetchReceived(id: string): Promise<ReceivedEmail> {
   const res = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(id)}`, {
@@ -79,9 +85,23 @@ export async function handleInboundEmail(e: ReceivedEmailEvent): Promise<{ statu
     const email = await fetchReceived(e.email_id);
     if (!senderVerified(email.headers, from)) return await done("rejected: sender not verified (DKIM/DMARC)");
 
-    const body = normalizeNoteBody(extractReply(email.text ?? htmlReply(email.html ?? "")));
+    // Gmail/Outlook leave "[image: x.jpg]" where a picture was; the picture
+    // itself comes from the attachments.
+    const text = normalizeNoteBody(
+      extractReply(email.text ?? htmlReply(email.html ?? ""))
+        .split("\n")
+        .filter((l) => !/^\s*\[(image|picture|cid)[^\]]*\]\s*$/i.test(l))
+        .join("\n"),
+    );
+    const files: ReplyFiles = email.attachments?.length
+      ? await replyAttachments(e.email_id, kind.folder).catch((err) => {
+          console.warn(`[note-reply] ${e.email_id}: attachments skipped:`, err instanceof Error ? err.message : err);
+          return { html: "", lines: [] };
+        })
+      : { html: "", lines: [] };
+    const body = [text, ...files.lines].filter(Boolean).join("\n");
     if (!body) return await done("ignored: no new text");
-    const bodyHtml = sanitizeNoteHtml(replyToHtml(body));
+    const bodyHtml = sanitizeNoteHtml((text ? replyToHtml(text) : "") + files.html);
     const author = me.name || me.email;
     const note = await kind.add(thread.thread, { body, bodyHtml, authorEmail: me.email, authorName: author });
     added = true;
