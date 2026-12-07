@@ -18,6 +18,7 @@ export function ownerDrawNoteEmail(n: {
   body: string;
   bodyHtml?: string | null; // sanitized (src/lib/rich-text.ts)
   appUrl: string;
+  replyToApp?: boolean; // replies go into the notes (src/lib/note-reply.ts), not to the author
 }): { subject: string; html: string } {
   const month = monthLabel(n.month);
   const subject = ["Owner draw note", n.name, month].filter(Boolean).join(" · ");
@@ -27,7 +28,7 @@ export function ownerDrawNoteEmail(n: {
   <p style="margin:0 0 12px;color:#64748b">Owner draws · ${esc(month)}</p>
   <div style="border-left:3px solid #FF6F00;padding:8px 12px;background:#f8fafc;white-space:normal">${noteEmailBody(n.body, n.bodyHtml)}</div>
   <p style="margin:12px 0 0;font-size:13px"><a href="${esc(n.appUrl)}">Open Owner Draws in PM Central</a></p>
-  <p style="margin:8px 0 0;font-size:12px;color:#94a3b8">Reply to this email to answer ${esc(n.author)} directly.</p>
+  <p style="margin:8px 0 0;font-size:12px;color:#94a3b8">${n.replyToApp ? "Reply to this email to add your answer to the notes in PM Central." : `Reply to this email to answer ${esc(n.author)} directly.`}</p>
 </div>`.trim();
   return { subject, html };
 }

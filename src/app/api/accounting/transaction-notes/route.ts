@@ -16,6 +16,7 @@ import {
 } from "@/lib/transaction-notes-db";
 import { apiGuard, getAccess } from "@/lib/access/access";
 import { readNoteBody } from "@/lib/rich-text";
+import { noteReplyTo } from "@/lib/note-reply-send";
 
 // Notes on a bank/card transaction (Accounting → Bank Transactions → Notes),
 // like the work-order notes. Accounting users only.
@@ -131,8 +132,11 @@ export async function POST(req: NextRequest) {
     const note = await addTransactionNote({ transactionId, body, bodyHtml: html, authorEmail: user?.email ?? "", authorName: author });
     if (recipients.length === 0) return NextResponse.json({ note, emailed: false }, { status: 201 });
 
-    const mail = transactionNoteEmail({ ...txn, author, body, bodyHtml: html, appUrl: `${req.nextUrl.origin}/accounting` });
-    const sent = await sendEmail({ to: recipients, ...mail, replyTo: user?.email ?? undefined });
+    const context = { ...txn, appUrl: `${req.nextUrl.origin}/accounting` };
+    // Replies go into this thread when reply-by-email is set up (src/lib/note-reply-send.ts).
+    const replyTo = await noteReplyTo({ kind: "txn", thread: { transactionId }, context, participants: [user?.email ?? "", ...recipients] });
+    const mail = transactionNoteEmail({ ...context, author, body, bodyHtml: html, replyToApp: !!replyTo });
+    const sent = await sendEmail({ to: recipients, ...mail, replyTo: replyTo ?? user?.email ?? undefined });
     if (!sent.ok) return NextResponse.json({ note, emailed: false, emailError: sent.error }, { status: 201 });
     const emailedTo = recipients.join(", ");
     await markTransactionNoteEmailed(note.id, emailedTo);
