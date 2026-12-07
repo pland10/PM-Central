@@ -55,6 +55,7 @@ export function extractReply(text: string): string {
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export const escapeHtml = (s: string) => esc(s).replace(/"/g, "&quot;");
 
 // The reply as rich-note HTML (paragraphs per line; sanitized again on save).
 export const replyToHtml = (text: string) => text.split("\n").map((l) => `<p>${esc(l)}</p>`).join("");
