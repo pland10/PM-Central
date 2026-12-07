@@ -9,7 +9,7 @@ beforeEach(() => {
   localStorage.clear();
   fetchMock = vi.fn(async (_u: string, init?: RequestInit) =>
     init?.method === "POST"
-      ? { ok: true, json: async () => ({ ok: true, link: "https://ls/pr1" }) }
+      ? { ok: true, json: async () => ({ ok: true, task: { id: 1 } }) }
       : { ok: true, json: async () => ({ users: [{ id: "u1", name: "Jasper" }, { id: "u2", name: "Pam" }] }) }
   );
   vi.stubGlobal("fetch", fetchMock);
@@ -34,14 +34,14 @@ describe("LsTaskDialog", () => {
     expect(within(dialog).getAllByRole("radio").map((r) => r.getAttribute("value"))).toEqual(["P1", "P2", "P3"]);
   });
 
-  it("creates it and links to it in LeadSimple; remembers who", async () => {
+  it("saves it to the LS tasks waiting list; remembers who", async () => {
     const user = userEvent.setup();
     open();
     const dialog = screen.getByRole("dialog");
     await within(dialog).findByRole("option", { name: "Pam" });
     await user.selectOptions(within(dialog).getByLabelText(/for/i), "u2");
     await user.click(within(dialog).getByRole("radio", { name: "P1" }));
-    await user.click(within(dialog).getByRole("button", { name: /create in leadsimple/i }));
+    await user.click(within(dialog).getByRole("button", { name: /save/i }));
     const post = fetchMock.mock.calls.find((c) => c[1]?.method === "POST")!;
     expect(post[0]).toBe("/api/meetings/ls-task");
     expect(JSON.parse(post[1].body)).toEqual({
@@ -52,7 +52,8 @@ describe("LsTaskDialog", () => {
       what: "Fix the gutter",
       meetingDate: "2026-12-07",
     });
-    expect(await screen.findByRole("link", { name: /open in leadsimple/i })).toHaveAttribute("href", "https://ls/pr1");
+    expect(await screen.findByText(/waiting on the LS tasks tab/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /ls tasks/i })).toHaveAttribute("href", "/meetings/ls-tasks");
     expect(localStorage.getItem("pmi.lsTaskUser")).toBe("u2");
   });
 
@@ -61,7 +62,7 @@ describe("LsTaskDialog", () => {
     open();
     const dialog = screen.getByRole("dialog");
     await within(dialog).findByRole("option", { name: "Pam" });
-    await user.click(within(dialog).getByRole("button", { name: /create in leadsimple/i }));
+    await user.click(within(dialog).getByRole("button", { name: /save/i }));
     expect(fetchMock.mock.calls.some((c) => c[1]?.method === "POST")).toBe(false);
     expect(within(dialog).getByText(/pick who/i)).toBeInTheDocument();
   });
