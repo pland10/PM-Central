@@ -76,11 +76,15 @@ export async function getReplyThread(token: string): Promise<ReplyThread | null>
 export async function claimInbound(emailId: string, token: string, from: string): Promise<boolean> {
   await ensure();
   // A replay of an email that was turned away (nothing was added) is checked
-  // again — e.g. after a rule fix; anything else seen before is a duplicate.
+  // again — e.g. after a rule fix. So is one whose handling never finished
+  // (no outcome after 5 minutes: the function was killed, e.g. a timeout), so
+  // Resend's retry isn't skipped as a duplicate. Anything else seen before is
+  // a duplicate.
   const n = await prisma.$executeRaw(Prisma.sql`
     INSERT INTO note_reply_inbox (email_id, token, from_email) VALUES (${emailId}, ${token}, ${from})
     ON CONFLICT (email_id) DO UPDATE SET outcome = NULL, received_at = now()
-      WHERE note_reply_inbox.outcome LIKE 'rejected%'`);
+      WHERE note_reply_inbox.outcome LIKE 'rejected%'
+         OR (note_reply_inbox.outcome IS NULL AND note_reply_inbox.received_at < now() - interval '5 minutes')`);
   return n > 0;
 }
 
