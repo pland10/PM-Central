@@ -13,6 +13,21 @@ function readClosed(): string[] {
   return parseClosedSections(hit ? decodeURIComponent(hit.slice(NAV_SECTIONS_COOKIE.length + 1)) : "");
 }
 
+// Open/closed state for a headed menu section, remembered in the cookie the
+// server layout reads (shared by the desktop sidebar and the mobile drawer).
+export function useNavFold(id: string, initialOpen: boolean): [boolean, () => void] {
+  const [open, setOpen] = useState(initialOpen);
+  function toggle() {
+    const next = !open;
+    setOpen(next);
+    // Re-read the cookie so another section's choice isn't overwritten.
+    const others = readClosed().filter((x) => x !== id);
+    const closed = serializeClosedSections(next ? others : [...others, id]);
+    document.cookie = `${NAV_SECTIONS_COOKIE}=${encodeURIComponent(closed)}; path=/; max-age=31536000; samesite=lax`;
+  }
+  return [open, toggle];
+}
+
 export function NavSection({
   id,
   heading,
@@ -24,16 +39,7 @@ export function NavSection({
   initialOpen: boolean;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(initialOpen);
-
-  function toggle() {
-    const next = !open;
-    setOpen(next);
-    // Re-read the cookie so another section's choice isn't overwritten.
-    const others = readClosed().filter((x) => x !== id);
-    const closed = serializeClosedSections(next ? others : [...others, id]);
-    document.cookie = `${NAV_SECTIONS_COOKIE}=${encodeURIComponent(closed)}; path=/; max-age=31536000; samesite=lax`;
-  }
+  const [open, toggle] = useNavFold(id, initialOpen);
 
   return (
     <div className="mt-4 border-t pt-3" style={{ borderColor: "rgba(255,255,255,0.12)" }}>
