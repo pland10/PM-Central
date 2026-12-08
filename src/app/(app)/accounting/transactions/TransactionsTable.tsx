@@ -869,7 +869,9 @@ export function TransactionsTable({
             <span
               className="text-slate-300"
               title={
-                r.split
+                r.pending
+                  ? "Pending — can be archived once the bank posts it (usually 1–3 days)"
+                  : r.split
                   ? "To archive a split charge: record every line in QuickBooks and Rentvine (or QuickBooks + not reimbursable)"
                   : "To archive: record it in QuickBooks and Rentvine, or in QuickBooks and mark it not reimbursable"
               }
