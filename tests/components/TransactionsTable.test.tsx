@@ -494,6 +494,12 @@ describe("TransactionsTable", () => {
       expect(screen.getByText("(pending)")).toBeInTheDocument();
     });
 
+    it("explains that a pending charge can be archived once it posts", () => {
+      render(<TransactionsTable initialRows={[pendingRow]} accounts={[]} />);
+      expect(screen.queryByLabelText("archive-p1")).toBeNull();
+      expect(screen.getByTitle(/Pending — can be archived once the bank posts it/)).toBeInTheDocument();
+    });
+
     it("can be picked in bulk select", async () => {
       const user = userEvent.setup();
       render(<TransactionsTable initialRows={[rows[0], pendingRow]} accounts={[]} />);
