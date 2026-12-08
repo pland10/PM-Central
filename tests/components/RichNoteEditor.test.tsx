@@ -13,7 +13,7 @@ describe("RichNoteEditor", () => {
   it("loads existing HTML and has the formatting toolbar", async () => {
     render(<RichNoteEditor ariaLabel="New note" initialHtml="<p>Hello <strong>there</strong></p>" onChange={() => {}} />);
     expect(await screen.findByText("there")).toBeTruthy();
-    for (const name of [/bold/i, /italic/i, /underline/i, /bulleted list/i, /numbered list/i, /link/i, /picture/i]) {
+    for (const name of [/bold/i, /italic/i, /underline/i, /bulleted list/i, /numbered list/i, /link/i, /picture or pdf/i]) {
       expect(screen.getByRole("button", { name })).toBeTruthy();
     }
   });
@@ -31,6 +31,25 @@ describe("RichNoteEditor", () => {
     expect((init.body as FormData).get("image")).toBeInstanceOf(File);
     const [html] = onChange.mock.calls.at(-1)!;
     expect(html).toContain('src="https://s.co/notes/a.png"');
+  });
+
+  it("uploads a PDF and adds it as a link with its name (not as a picture)", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 201,
+      json: async () => ({ url: "https://s.co/notes/u/Roof_quote.pdf", kind: "file", name: "Roof quote.pdf" }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<RichNoteEditor ariaLabel="New note" onChange={onChange} />);
+    expect(screen.getByLabelText(/choose picture/i).getAttribute("accept")).toContain("application/pdf");
+    await user.upload(screen.getByLabelText(/choose picture/i), new File(["%PDF-1.7"], "Roof quote.pdf", { type: "application/pdf" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const [html, text] = onChange.mock.calls.at(-1)!;
+    expect(html).toContain('href="https://s.co/notes/u/Roof_quote.pdf"');
+    expect(html).not.toContain("<img");
+    expect(text).toContain("Roof quote.pdf");
   });
 
   it("adds https:// to a link typed without it", async () => {

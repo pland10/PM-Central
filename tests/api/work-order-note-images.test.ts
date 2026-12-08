@@ -75,3 +75,27 @@ describe("POST /api/work-orders/notes/images", () => {
     expect((await send(img("a.png", "image/png"))).status).toBe(502);
   });
 });
+
+describe("POST /api/work-orders/notes/images — PDFs", () => {
+  const pdf = (name: string, body = "%PDF-1.7\n...") => new File([new TextEncoder().encode(body)], name, { type: "application/pdf" });
+
+  it("stores a PDF with its name (under a random folder) and says it's a file", async () => {
+    const res = await send(pdf("Roof quote (final).pdf"));
+    expect(res.status).toBe(201);
+    const path = upload.mock.calls[0][0] as string;
+    expect(path).toMatch(/^notes\/[0-9a-f-]{36}\/Roof_quote_final\.pdf$/);
+    expect(upload.mock.calls[0][2]).toEqual({ contentType: "application/pdf" });
+    expect(await res.json()).toMatchObject({ kind: "file", name: "Roof quote (final).pdf" });
+    expect(shrinkPhoto).not.toHaveBeenCalled();
+  });
+
+  it("refuses a file that's only named .pdf", async () => {
+    const res = await send(pdf("evil.pdf", "<html><script>x</script>"));
+    expect(res.status).toBe(400);
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("pictures say they're pictures", async () => {
+    expect(await (await send(img("leak.png", "image/png"))).json()).toMatchObject({ kind: "image" });
+  });
+});
