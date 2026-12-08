@@ -41,10 +41,14 @@ export async function POST(req: NextRequest) {
   // Rentvine's figures for this portfolio right now, to freeze on approve/paid.
   async function liveSnapshot(): Promise<DrawSnapshot | NextResponse> {
     if (month !== monthKeyET()) return bad("Rentvine only has today's numbers — open the current month.", 409);
-    // Always live: a snapshot must be today's figures, not a cached/fallback copy.
+    // Prefer today's live figures. If Rentvine is briefly rate-limiting (429),
+    // loadOwnerDrawData falls back to the last good (cached) figures — the same
+    // ones already on the approver's screen — flagged stale. We freeze those
+    // rather than fail: the expectDue guard below refuses the approval unless
+    // they still match what the approver saw, so we never freeze numbers that
+    // weren't reviewed. Only a hard failure with nothing cached is refused.
     const data = await loadOwnerDrawData(portfolioId, { fresh: true });
     if (!data.ok) return bad(data.error, data.busy ? 503 : 502);
-    if (data.stale) return bad(`${data.staleReason} — try again in a minute.`, 503);
     const p = data.portfolios.find((x) => x.portfolioId === portfolioId);
     if (!p) return bad("That portfolio isn't in Rentvine.", 404);
     const { portfolioId: _id, ...rest } = p;

@@ -109,8 +109,38 @@ describe("POST /api/accounting/owner-draws", () => {
     });
   });
 
-  it("won't approve on stale (fallback) figures when Rentvine is busy", async () => {
+  it("approves on the figures shown when Rentvine is briefly busy (cached fallback)", async () => {
+    // Rentvine is rate-limiting, so loadOwnerDrawData hands back the last good
+    // (cached) figures flagged stale. They match what the approver saw
+    // (expectDue 2400 = 3000 - 500 - 100), so the approval goes through on them
+    // instead of failing.
     vi.mocked(loadOwnerDrawData).mockResolvedValue({ ...live, stale: true, staleReason: "Rentvine is busy right now" });
+    const res = await post({ month: MONTH, portfolioId: "75", action: "approve", expectDue: 2400 });
+    expect(res.status).toBe(200);
+    expect(db.setDrawStatus).toHaveBeenCalledWith(
+      MONTH,
+      "75",
+      "approved",
+      true,
+      "Boss",
+      expect.objectContaining({ balance: 3000, reserve: 500, unpaid: 100 })
+    );
+  });
+
+  it("still refuses busy-fallback figures that don't match what was approved", async () => {
+    vi.mocked(loadOwnerDrawData).mockResolvedValue({ ...live, stale: true, staleReason: "Rentvine is busy right now" });
+    const res = await post({ month: MONTH, portfolioId: "75", action: "approve", expectDue: 1999 });
+    expect(res.status).toBe(409);
+    expect(db.setDrawStatus).not.toHaveBeenCalled();
+  });
+
+  it("can't approve when Rentvine is busy and nothing is cached to fall back on", async () => {
+    vi.mocked(loadOwnerDrawData).mockResolvedValue({
+      ok: false,
+      status: 429,
+      error: "Rentvine is busy right now (too many requests). Wait a minute and hit Retry.",
+      busy: true,
+    });
     const res = await post({ month: MONTH, portfolioId: "75", action: "approve", expectDue: 2400 });
     expect(res.status).toBe(503);
     expect(((await res.json()) as { error: string }).error).toMatch(/busy/i);
