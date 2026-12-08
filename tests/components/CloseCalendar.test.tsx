@@ -128,10 +128,15 @@ describe("CloseCalendar — managing events", () => {
 describe("CloseCalendar — every business day", () => {
   const DAILY = ev({ id: 7, title: "Check bank feed", rule: "DAILY", frequency: "daily" });
 
-  it("lists only today's occurrence of a daily task, checked off by the day", async () => {
-    const { user } = setup({ initialEvents: [DAILY] });
+  it("lists today's occurrence of a daily task plus any missed ones, checked off by the day", async () => {
+    const { user } = setup({
+      initialEvents: [DAILY],
+      initialStatuses: { "7:2026-11-13": { doneBy: "ari@pmi.com", doneByName: "Ari", doneAt: "2026-11-13T15:00:00.000Z" } },
+    });
     expect(screen.getByLabelText("done-7-2026-11-17")).toBeInTheDocument();
-    expect(screen.queryByLabelText("done-7-2026-11-16")).not.toBeInTheDocument();
+    expect(within(taskRow(7, "2026-11-16")).getByText("Overdue")).toBeInTheDocument(); // missed, not ticked
+    expect(screen.queryByLabelText("done-7-2026-11-13")).not.toBeInTheDocument(); // done already
+    expect(screen.queryByLabelText("done-7-2026-11-18")).not.toBeInTheDocument(); // future days stay on the grid
     expect(taskRow(7, "2026-11-17")).toHaveTextContent("Daily");
     await user.click(screen.getByLabelText("done-7-2026-11-17"));
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ eventId: 7, period: "2026-11-17", done: true });
@@ -157,6 +162,22 @@ describe("CloseCalendar — weekly on chosen days", () => {
     setup({ initialEvents: [TT] }); // today is Tue Nov 17
     expect(taskRow(8, "2026-11-17")).toHaveTextContent("Tue, Thu");
     expect(screen.queryByLabelText("done-8-2026-11-19")).not.toBeInTheDocument();
+  });
+
+  it("lists the next one when today isn't one of the days, and missed ones as overdue", () => {
+    const MON = ev({ id: 9, title: "Prepare for Tuesday strategy", rule: "WEEKLY:MO", frequency: "weekly" });
+    setup({ initialEvents: [MON] }); // today is Tue Nov 17
+    expect(taskRow(9, "2026-11-23")).toHaveTextContent("Mon, Nov 23");
+    expect(within(taskRow(9, "2026-11-23")).queryByText("Overdue")).not.toBeInTheDocument();
+    expect(within(taskRow(9, "2026-11-16")).getByText("Overdue")).toBeInTheDocument();
+    expect(screen.queryByLabelText("done-9-2026-11-30")).not.toBeInTheDocument(); // only the next one
+  });
+
+  it("keeps a missed one in the list after ticking it off", async () => {
+    const MON = ev({ id: 9, title: "Prepare for Tuesday strategy", rule: "WEEKLY:MO", frequency: "weekly" });
+    const { user } = setup({ initialEvents: [MON] });
+    await user.click(screen.getByLabelText("done-9-2026-11-16"));
+    expect(screen.getByLabelText("done-9-2026-11-16")).toBeChecked();
   });
 
   it("picks the days in the editor and saves them", async () => {
