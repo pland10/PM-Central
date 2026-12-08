@@ -53,6 +53,23 @@ describe("ManagementDraws", () => {
     expect(screen.getByLabelText("batch-3")).toBeInTheDocument(); // shown under Batches
   });
 
+  it("still shows local batches when live Rentvine payments fail to load", () => {
+    // Live draws timed out / 429'd, so the page hands down no rows plus a
+    // liveError. The batches come from our own DB and must still show.
+    render(
+      <ManagementDraws
+        initialRows={[]}
+        batches={batches}
+        asOf=""
+        rentvineAccount="pmilighthouse"
+        liveError="Rentvine is busy right now (too many requests)."
+      />
+    );
+    expect(screen.getByLabelText("batch-3")).toBeInTheDocument(); // local batch shown
+    expect(screen.getByText(/couldn't load live payments/i)).toBeInTheDocument(); // non-fatal notice
+    expect(screen.queryByText(/nothing left to draw/i)).toBeNull(); // not the misleading empty state
+  });
+
   it("links each open draw to its payment in Rentvine by payout id", () => {
     setup();
     const link = within(drawsTable()).getByLabelText("open-in-rentvine-a") as HTMLAnchorElement;
