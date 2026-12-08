@@ -33,11 +33,16 @@ export function ManagementDraws({
   batches: initialBatches,
   asOf,
   rentvineAccount,
+  liveError,
 }: {
   initialRows: ManagementDrawRow[];
   batches: BatchWithItems[];
   asOf: string;
   rentvineAccount: string; // Rentvine subdomain, for per-row deep links
+  // Set when the live Rentvine draw list couldn't load (busy/timeout). The
+  // batches below come from our own DB, so they still show; this just explains
+  // why the To-draw list is empty.
+  liveError?: string;
 }) {
   const [rows, setRows] = useState<ManagementDrawRow[]>(initialRows);
   const [batches, setBatches] = useState<BatchWithItems[]>(initialBatches);
@@ -245,6 +250,13 @@ export function ManagementDraws({
         {asOf && <span className="text-xs text-slate-400">As of {asOf}</span>}
       </div>
 
+      {liveError && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Couldn&apos;t load live payments from Rentvine right now ({liveError}). Your saved batches
+          are below — reload to try the To-draw list again.
+        </div>
+      )}
+
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Tile label="To draw" value={formatCurrencyCents(stats.openTotal)} hint={`${stats.openCount} payment${stats.openCount === 1 ? "" : "s"}`} tone={stats.openCount > 0 ? "amber" : "slate"} />
         <Tile label="Batched" value={formatCurrencyCents(stats.batchedTotal)} hint={`${stats.batchedCount} in ${batches.length} batch${batches.length === 1 ? "" : "es"}`} tone="emerald" />
@@ -343,9 +355,11 @@ export function ManagementDraws({
       )}
 
       {openRows.length === 0 ? (
-        <p className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500">
-          Nothing left to draw — every management-company payment in the last 90 days is batched.
-        </p>
+        liveError ? null : (
+          <p className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500">
+            Nothing left to draw — every management-company payment in the last 90 days is batched.
+          </p>
+        )
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-sm">

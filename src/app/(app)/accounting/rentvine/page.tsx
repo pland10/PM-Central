@@ -40,24 +40,31 @@ async function RentvineTransactions() {
     );
   }
 
+  // Rentvine web subdomain, for the per-row "Open in Rentvine" deep links
+  // (same resolution the work-order create route uses).
+  const rentvineAccount = (process.env.RENTVINE_SUBDOMAIN || process.env.RENTVINE_ACCOUNT || "pmilighthouse").trim();
+
+  // The batches are our own data — load them regardless so they always show,
+  // even when the live Rentvine draw list is busy/timing out. Kick that off in
+  // parallel with the live fetch.
+  const batchesP = listBatchesWithItems(prisma);
   const draws = await fetchManagementDraws();
+
   if (!draws.ok) {
+    // Live payments didn't load — still render the local batches, with a
+    // non-fatal notice instead of a blank screen.
+    const batches = await batchesP;
+    const liveError = draws.status === 429 ? "Rentvine is busy right now (too many requests)." : draws.error;
     return (
-      <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-        Couldn&apos;t load payments from Rentvine: {draws.error}
-      </p>
+      <ManagementDraws initialRows={[]} batches={batches} asOf="" rentvineAccount={rentvineAccount} liveError={liveError} />
     );
   }
 
   const [batched, batches] = await Promise.all([
     fetchBatchedMap(prisma, draws.rows.map((r) => r.payoutId)),
-    listBatchesWithItems(prisma),
+    batchesP,
   ]);
   const rows = mergeBatched(draws.rows, batched);
-
-  // Rentvine web subdomain, for the per-row "Open in Rentvine" deep links
-  // (same resolution the work-order create route uses).
-  const rentvineAccount = (process.env.RENTVINE_SUBDOMAIN || process.env.RENTVINE_ACCOUNT || "pmilighthouse").trim();
 
   return (
     <ManagementDraws initialRows={rows} batches={batches} asOf={draws.asOf} rentvineAccount={rentvineAccount} />
