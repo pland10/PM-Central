@@ -10,8 +10,9 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { shrinkForUpload } from "@/lib/photo-shrink-client";
 
 // Rich-text box for notes (Maintenance): bold / italic / underline, lists,
-// links, and pictures (pick a file, paste or drag one in — uploaded to
-// /api/work-orders/notes/images, which returns a link). onChange gets the HTML
+// links, pictures and PDFs (pick a file, paste or drag one in — uploaded to
+// /api/work-orders/notes/images, which returns a link). Pictures show in the
+// note; a PDF is added as a "📄 name.pdf" link. onChange gets the HTML
 // and a plain-text copy; the server sanitizes the HTML (src/lib/rich-text.ts)
 // before it's saved, so this is never trusted. Default export so NotesPanel
 // can lazy-load it (Tiptap is only downloaded when a notes panel opens).
@@ -26,13 +27,16 @@ export function normalizeLink(raw: string): string {
   return `https://${s.replace(/^\/+/, "")}`;
 }
 
-async function uploadPicture(file: File, uploadUrl: string): Promise<string> {
+const isPdf = (f: File) => f.type === "application/pdf" || (!f.type && /\.pdf$/i.test(f.name));
+const isAttachable = (f: File) => f.type.startsWith("image/") || isPdf(f);
+
+async function uploadFile(file: File, uploadUrl: string): Promise<{ url: string; kind: "image" | "file"; name: string }> {
   const fd = new FormData();
-  fd.append("image", await shrinkForUpload(file));
+  fd.append("image", isPdf(file) ? file : await shrinkForUpload(file));
   const res = await fetch(uploadUrl, { method: "POST", body: fd });
-  const d = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+  const d = (await res.json().catch(() => ({}))) as { url?: string; kind?: string; name?: string; error?: string };
   if (!res.ok || !d.url) throw new Error(d.error || `Upload failed (${res.status})`);
-  return d.url;
+  return { url: d.url, kind: d.kind === "file" ? "file" : "image", name: d.name || file.name };
 }
 
 export default function RichNoteEditor({
@@ -56,7 +60,7 @@ export default function RichNoteEditor({
   const editorRef = useRef<Editor | null>(null);
 
   async function insertPictures(files: File[], at?: number) {
-    const pics = files.filter((f) => f.type.startsWith("image/"));
+    const pics = files.filter(isAttachable);
     if (!pics.length) return false;
     setError(null);
     setUploading((n) => {
@@ -65,16 +69,29 @@ export default function RichNoteEditor({
     });
     for (const f of pics) {
       try {
-        const src = await uploadPicture(f, uploadUrl);
+        const up = await uploadFile(f, uploadUrl);
         const ed = editorRef.current;
         if (!ed) continue;
         // Never replace what's selected: a selected picture (a note that starts
         // with one opens with it selected) gets the new one added after it.
         const sel = ed.state.selection;
         const pos = at ?? (sel.empty ? sel.from : sel.to);
-        ed.chain().focus().insertContentAt(pos, { type: "image", attrs: { src, alt: f.name } }).run();
+        const node =
+          up.kind === "file"
+            ? {
+                type: "paragraph",
+                content: [
+                  {
+                    type: "text",
+                    text: `📄 ${up.name}`,
+                    marks: [{ type: "link", attrs: { href: up.url, target: "_blank", rel: "noopener noreferrer" } }],
+                  },
+                ],
+              }
+            : { type: "image", attrs: { src: up.url, alt: f.name } };
+        ed.chain().focus().insertContentAt(pos, node).run();
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't upload the picture.");
+        setError(e instanceof Error ? e.message : "Couldn't upload the file.");
       } finally {
         setUploading((n) => {
           if (n === 1) onBusyChange?.(false);
@@ -104,14 +121,14 @@ export default function RichNoteEditor({
       },
       handlePaste: (_view, event) => {
         const files = Array.from(event.clipboardData?.files ?? []);
-        if (!files.some((f) => f.type.startsWith("image/"))) return false;
+        if (!files.some(isAttachable)) return false;
         event.preventDefault();
         void insertPictures(files);
         return true;
       },
       handleDrop: (view, event) => {
         const files = Array.from(event.dataTransfer?.files ?? []);
-        if (!files.some((f) => f.type.startsWith("image/"))) return false;
+        if (!files.some(isAttachable)) return false;
         event.preventDefault();
         const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
         void insertPictures(files, pos);
@@ -172,13 +189,19 @@ export default function RichNoteEditor({
         <button type="button" aria-label="Link" title="Add or change a link (select text first)" className={tb(on("link"))} onClick={setLink}>
           🔗 Link
         </button>
-        <button type="button" aria-label="Add picture" title="Add a picture (or paste / drag one in)" className={tb(false)} onClick={() => fileRef.current?.click()}>
-          🖼 Picture
+        <button
+          type="button"
+          aria-label="Add picture or PDF"
+          title="Add a picture or a PDF (or paste / drag one in)"
+          className={tb(false)}
+          onClick={() => fileRef.current?.click()}
+        >
+          📎 Picture / PDF
         </button>
         <input
           ref={fileRef}
           type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp,image/heic,image/heif"
+          accept="image/png,image/jpeg,image/gif,image/webp,image/heic,image/heif,application/pdf,.pdf"
           multiple
           aria-label="Choose picture"
           className="hidden"
@@ -188,7 +211,7 @@ export default function RichNoteEditor({
             void insertPictures(files);
           }}
         />
-        {uploading > 0 && <span className="ml-auto text-xs text-slate-500">Uploading picture…</span>}
+        {uploading > 0 && <span className="ml-auto text-xs text-slate-500">Uploading…</span>}
       </div>
       <EditorContent editor={editor} />
       {error && <p className="px-2.5 pb-1.5 text-xs text-red-600">{error}</p>}

@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getInspectionsDb, INSPECTION_PHOTOS_BUCKET } from "@/lib/inspections/supabase";
 import { shrinkPhoto } from "@/lib/photo-shrink";
 
-// Store a picture for a rich-text note (src/components/RichNoteEditor.tsx).
-// Saved in the inspection-photos bucket under <folder>/<random uuid>.<ext> — a
-// public, unguessable link, so it shows in the app and in the note's email.
-// Callers check access first. Only browser-safe raster images (no SVG).
+// Store a picture or a PDF for a rich-text note (src/components/RichNoteEditor.tsx).
+// Pictures: inspection-photos bucket, <folder>/<random uuid>.<ext>, shown in the
+// note. PDFs: <folder>/<random uuid>/<file name>.pdf, added as a link — only
+// real PDFs (they must start with "%PDF-"). Public, unguessable links, so they
+// work in the app and in the note's email. Callers check access first. Only
+// browser-safe raster images (no SVG). Returns { url, kind: "image" | "file", name }.
 
 const MAX_BYTES = 15 * 1024 * 1024;
 const TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
@@ -16,13 +18,30 @@ export async function storeNoteImage(req: NextRequest, folder: "notes" | "accoun
   const file = form?.get("image");
   if (!(file instanceof File)) return NextResponse.json({ error: "No picture provided." }, { status: 400 });
   const type = (file.type || "").toLowerCase();
-  if (!TYPES[type] && !CONVERTIBLE.has(type)) {
-    return NextResponse.json({ error: "Pictures only (JPG, PNG, GIF or WebP)." }, { status: 400 });
+  const isPdf = type === "application/pdf";
+  if (!TYPES[type] && !CONVERTIBLE.has(type) && !isPdf) {
+    return NextResponse.json({ error: "Pictures or PDFs only (JPG, PNG, GIF, WebP or PDF)." }, { status: 400 });
   }
-  if (file.size > MAX_BYTES) return NextResponse.json({ error: "That picture is too big (15 MB max)." }, { status: 413 });
+  if (file.size > MAX_BYTES) return NextResponse.json({ error: `That ${isPdf ? "PDF" : "picture"} is too big (15 MB max).` }, { status: 413 });
 
   const db = getInspectionsDb();
   if (!db) return NextResponse.json({ error: "Picture storage isn't configured." }, { status: 503 });
+
+  if (isPdf) {
+    const buffer = Buffer.from(await file.arrayBuffer());
+    if (!buffer.subarray(0, 1024).toString("latin1").includes("%PDF-")) {
+      return NextResponse.json({ error: "That file isn't a readable PDF." }, { status: 400 });
+    }
+    const name = safeName(file.name || "document.pdf");
+    const path = `${folder}/${crypto.randomUUID()}/${/\.pdf$/i.test(name) ? name : `${name}.pdf`}`;
+    const bucket = db.storage.from(INSPECTION_PHOTOS_BUCKET);
+    const up = await bucket.upload(path, buffer, { contentType: "application/pdf" });
+    if (up.error) {
+      console.error("[note-file] PDF upload failed:", up.error.message);
+      return NextResponse.json({ error: "Couldn't upload the PDF." }, { status: 502 });
+    }
+    return NextResponse.json({ url: bucket.getPublicUrl(path).data.publicUrl, kind: "file", name: file.name || "document.pdf" }, { status: 201 });
+  }
 
   const photo = await shrinkPhoto(Buffer.from(await file.arrayBuffer()), type);
   const ext = TYPES[photo.contentType];
@@ -35,7 +54,7 @@ export async function storeNoteImage(req: NextRequest, folder: "notes" | "accoun
     console.error("[note-image] upload failed:", up.error.message);
     return NextResponse.json({ error: "Couldn't upload the picture." }, { status: 502 });
   }
-  return NextResponse.json({ url: bucket.getPublicUrl(path).data.publicUrl }, { status: 201 });
+  return NextResponse.json({ url: bucket.getPublicUrl(path).data.publicUrl, kind: "image", name: file.name }, { status: 201 });
 }
 
 // Store a file that came with an emailed reply (src/lib/note-reply-attachments.ts).
