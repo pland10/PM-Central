@@ -189,7 +189,7 @@ describe("OwnerDraws", () => {
     expect(String(fetchMock.mock.calls[0][0])).toBe("/api/accounting/owner-draw-notes?portfolio=75");
     // Rich text, like Maintenance's notes.
     expect(await screen.findByRole("button", { name: "Bold" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add picture" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add picture or PDF" })).toBeInTheDocument();
   });
 
   it("takes fresh rows from the server after a refresh", () => {
