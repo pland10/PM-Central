@@ -154,7 +154,9 @@ export function mentionExtension(staffRef: MutableRefObject<StaffMember[]>) {
   };
 
   return Mention.configure({
-    HTMLAttributes: { class: "mention text-brand-700 font-medium" },
+    // Just "mention" — the highlight is CSS (.rich-note .mention), so it looks
+    // the same live and in the saved note (the sanitizer keeps only this class).
+    HTMLAttributes: { class: "mention" },
     renderText: ({ node }) => `@${node.attrs.label ?? node.attrs.id}`,
     suggestion,
   });

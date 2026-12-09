@@ -54,6 +54,15 @@ aside[data-collapsed="false"] .nav-section-closed {
 .rich-note blockquote { border-left: 3px solid #cbd5e1; padding-left: 0.5rem; color: #475569; }
 .rich-note img { max-width: 100%; max-height: 20rem; height: auto; border-radius: 0.25rem; margin: 0.25rem 0; }
 .rich-note img.ProseMirror-selectednode { outline: 2px solid #FF6F00; }
+/* @mention highlight — shows the same in the editor and in a saved note. */
+.rich-note .mention {
+  color: #E06200;
+  font-weight: 500;
+  background: #FFF1E3;
+  border-radius: 0.25rem;
+  padding: 0 0.15rem;
+  white-space: nowrap;
+}
 .rich-note p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   color: #94a3b8;

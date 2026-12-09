@@ -7,8 +7,11 @@ import sanitizeHtml from "sanitize-html";
 // and https images (uploaded to storage). Everything else is dropped.
 
 const OPTIONS: sanitizeHtml.IOptions = {
-  allowedTags: ["p", "br", "strong", "b", "em", "i", "u", "s", "ul", "ol", "li", "blockquote", "a", "img", "h3", "h4"],
-  allowedAttributes: { a: ["href", "target", "rel"], img: ["src", "alt"] },
+  allowedTags: ["p", "br", "strong", "b", "em", "i", "u", "s", "ul", "ol", "li", "blockquote", "a", "img", "h3", "h4", "span"],
+  allowedAttributes: { a: ["href", "target", "rel"], img: ["src", "alt"], span: ["class"] },
+  // A @mention keeps only its "mention" class (for the highlight); the editor's
+  // other classes and the data-* (which carry the person's email) are dropped.
+  allowedClasses: { span: ["mention"] },
   allowedSchemes: ["https", "http", "mailto"],
   allowedSchemesByTag: { img: ["https"] },
   allowProtocolRelative: false,
