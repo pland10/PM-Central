@@ -32,6 +32,18 @@ describe("sanitizeNoteHtml (rich-text notes)", () => {
   it("drops style and class attributes", () => {
     expect(sanitizeNoteHtml('<p style="color:red" class="x">t</p>')).toBe("<p>t</p>");
   });
+
+  it("keeps a @mention's highlight class, dropping its other classes and the email in data-*", () => {
+    const html =
+      '<p>hi <span class="mention text-brand-700 font-medium" data-type="mention" data-id="jasper@pmi.com" data-label="Jasper">@Jasper</span></p>';
+    const out = sanitizeNoteHtml(html);
+    expect(out).toBe('<p>hi <span class="mention">@Jasper</span></p>');
+    expect(out).not.toContain("jasper@pmi.com"); // the email never lands in stored/emailed HTML
+  });
+
+  it("strips the class off any non-mention span", () => {
+    expect(sanitizeNoteHtml('<p><span class="evil" style="color:red">x</span></p>')).toBe("<p><span>x</span></p>");
+  });
 });
 
 describe("htmlToPlain", () => {
