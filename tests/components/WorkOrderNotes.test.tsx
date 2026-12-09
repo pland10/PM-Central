@@ -7,11 +7,26 @@ import { WorkOrderNotes } from "@/app/(app)/work-orders/WorkOrderNotes";
 // The real Tiptap editor is tested in RichNoteEditor.test.tsx; here a textarea
 // stands in for it (contenteditable typing is unreliable in jsdom).
 vi.mock("@/components/RichNoteEditor", () => ({
-  default: ({ ariaLabel, initialHtml, onChange }: { ariaLabel: string; initialHtml?: string; onChange: (html: string, text: string) => void }) => (
+  default: ({
+    ariaLabel,
+    initialHtml,
+    onChange,
+    onMentionsChange,
+  }: {
+    ariaLabel: string;
+    initialHtml?: string;
+    onChange: (html: string, text: string) => void;
+    onMentionsChange?: (emails: string[]) => void;
+  }) => (
     <textarea
       aria-label={ariaLabel}
       defaultValue={(initialHtml ?? "").replace(/<[^>]+>/g, "")}
-      onChange={(e) => onChange(e.target.value ? `<p>${e.target.value}</p>` : "", e.target.value)}
+      onChange={(e) => {
+        const v = e.target.value;
+        onChange(v ? `<p>${v}</p>` : "", v);
+        // Stand in for the typeahead: treat "@email" tokens as picked mentions.
+        onMentionsChange?.(Array.from(v.matchAll(/@([\w.+-]+@[\w.-]+)/g)).map((m) => m[1].toLowerCase()));
+      }}
     />
   ),
 }));
@@ -23,7 +38,11 @@ beforeEach(() => {
   fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       const b = JSON.parse(String(init.body));
-      return ok({ note: { id: 8, body: b.body, bodyHtml: b.bodyHtml ?? null, authorName: "Paul Landman", authorEmail: "paul@pmi.com", createdAt: "2026-11-02T15:00:00.000Z", editedAt: null, emailedTo: Array.isArray(b.emailTo) ? b.emailTo.join(", ") : b.emailTo ?? null }, emailed: Boolean(b.emailTo) }, 201);
+      // The route emails whoever is picked OR mentioned, so mirror that here.
+      const picked = Array.isArray(b.emailTo) ? b.emailTo : b.emailTo ? [b.emailTo] : [];
+      const mentioned = Array.isArray(b.mentions) ? b.mentions : [];
+      const recipients = [...new Set([...picked, ...mentioned])];
+      return ok({ note: { id: 8, body: b.body, bodyHtml: b.bodyHtml ?? null, authorName: "Paul Landman", authorEmail: "paul@pmi.com", createdAt: "2026-11-02T15:00:00.000Z", editedAt: null, emailedTo: recipients.length ? recipients.join(", ") : null }, emailed: recipients.length > 0 }, 201);
     }
     if (init?.method === "PATCH") {
       const b = JSON.parse(String(init.body));
@@ -96,6 +115,21 @@ describe("WorkOrderNotes", () => {
     await user.click(screen.getByRole("button", { name: /add note & email/i }));
     expect(posts()).toEqual([{ woId: "abc", body: "FYI both", bodyHtml: "<p>FYI both</p>", emailTo: ["jasper@pmi.com", "paul@pmi.com"] }]);
     expect(await screen.findByText(/note added and emailed jasper@pmi.com, paul@pmi.com/i)).toBeTruthy();
+  });
+
+  it("plain Add note emails whoever you @mentioned, and marks it sent", async () => {
+    const user = userEvent.setup();
+    render(<WorkOrderNotes wo={wo} onClose={() => {}} />);
+    await screen.findByText("Called the vendor");
+    // No "email to" tick — just mention someone in the note and hit Add note.
+    await user.type(screen.getByLabelText(/new note/i), "heads up @jasper@pmi.com");
+    await user.click(screen.getByRole("button", { name: /^add note$/i }));
+    expect(posts()).toEqual([
+      { woId: "abc", body: "heads up @jasper@pmi.com", bodyHtml: "<p>heads up @jasper@pmi.com</p>", mentions: ["jasper@pmi.com"] },
+    ]);
+    expect(await screen.findByText(/note added and emailed jasper@pmi.com/i)).toBeTruthy();
+    // The saved note itself shows the emailed-to marker, like a send-and-save note.
+    expect(screen.getByText((_, el) => el?.tagName === "P" && /· emailed jasper@pmi\.com/.test(el.textContent ?? ""))).toBeTruthy();
   });
 
   it("Add note & email is off until someone is ticked", async () => {
