@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchStaffEmail, noteEmail, normalizeNoteBody, resolveRecipients } from "@/lib/work-order-notes";
+import { matchStaffEmail, noteEmail, normalizeNoteBody, resolveRecipients, knownStaffEmails } from "@/lib/work-order-notes";
 
 describe("normalizeNoteBody", () => {
   it("trims, rejects empty and caps the length", () => {
@@ -66,5 +66,25 @@ describe("resolveRecipients", () => {
     expect(resolveRecipients(5, staff)).toEqual({ error: "invalid" });
     expect(resolveRecipients(["jasper@pmi.com", 3], staff)).toEqual({ error: "invalid" });
     expect(resolveRecipients(Array(21).fill("jasper@pmi.com"), staff)).toEqual({ error: "invalid" });
+  });
+});
+
+describe("knownStaffEmails (@mentions — lenient)", () => {
+  const staff = [
+    { name: "Jasper Jed Belen", email: "jasper@pmi.com" },
+    { name: "Paul Landman", email: "Paul@pmi.com" },
+  ];
+  it("keeps the mentions that match staff, in staff spelling, deduped", () => {
+    expect(knownStaffEmails(["JASPER@pmi.com", "paul@pmi.com", "Jasper@PMI.com"], staff)).toEqual(["jasper@pmi.com", "Paul@pmi.com"]);
+  });
+  it("quietly drops anything that isn't a PM-Central user, never throws", () => {
+    expect(knownStaffEmails(["jasper@pmi.com", "stranger@gmail.com"], staff)).toEqual(["jasper@pmi.com"]);
+    expect(knownStaffEmails(["nobody@x.com"], staff)).toEqual([]);
+  });
+  it("tolerates junk input", () => {
+    for (const raw of [undefined, null, "jasper@pmi.com", 5, [3, "jasper@pmi.com"]]) {
+      expect(Array.isArray(knownStaffEmails(raw, staff))).toBe(true);
+    }
+    expect(knownStaffEmails([3, "jasper@pmi.com"], staff)).toEqual(["jasper@pmi.com"]);
   });
 });

@@ -124,6 +124,28 @@ describe("/api/work-orders/notes", () => {
     expect(await res.json()).toMatchObject({ emailed: true, note: { emailedTo: "jasper@pmi.com, paul@pmi.com" } });
   });
 
+  it("@mentioning someone emails them on save, even without the picker", async () => {
+    const res = await post({ woId: "abc", body: "heads up @Jasper", mentions: ["jasper@pmi.com"] });
+    expect(res.status).toBe(201);
+    expect(vi.mocked(sendEmail).mock.calls[0][0].to).toEqual(["jasper@pmi.com"]);
+    const upd = executeRaw.mock.calls.find((c) => /UPDATE work_order_notes SET emailed_to/.test(sqlOf(c[0])))![0] as { values: unknown[] };
+    expect(upd.values).toEqual(["jasper@pmi.com", 7]);
+    expect(await res.json()).toMatchObject({ emailed: true });
+  });
+
+  it("unions @mentions with the picked recipients, deduped", async () => {
+    const res = await post({ woId: "abc", body: "both", emailTo: "paul@pmi.com", mentions: ["jasper@pmi.com", "paul@pmi.com"] });
+    expect(res.status).toBe(201);
+    expect(vi.mocked(sendEmail).mock.calls[0][0].to).toEqual(["paul@pmi.com", "jasper@pmi.com"]);
+  });
+
+  it("ignores an @mention that isn't a PM-Central user (no error, no email)", async () => {
+    const res = await post({ woId: "abc", body: "hi @Someone", mentions: ["stranger@gmail.com"] });
+    expect(res.status).toBe(201);
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect((await res.json()).emailed).toBe(false);
+  });
+
   it("won't email anyone if one of several isn't a PM-Central user", async () => {
     const res = await post({ woId: "abc", body: "hi", emailTo: ["jasper@pmi.com", "random@example.com"] });
     expect(res.status).toBe(400);

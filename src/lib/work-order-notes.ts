@@ -57,6 +57,22 @@ export function resolveRecipients(
   return { emails };
 }
 
+// Lenient resolver for @mentions: keep the ones that match a PM-Central user,
+// quietly drop anything else (a stray token should never fail the note save),
+// capped like the recipient list. Returns real staff emails, deduped.
+export function knownStaffEmails(raw: unknown, staff: StaffMember[]): string[] {
+  if (!Array.isArray(raw)) return [];
+  const byEmail = new Map(staff.map((s) => [s.email.toLowerCase(), s.email]));
+  const out: string[] = [];
+  for (const x of raw) {
+    if (typeof x !== "string") continue;
+    const match = byEmail.get(x.trim().toLowerCase());
+    if (match && !out.includes(match)) out.push(match);
+    if (out.length >= MAX_NOTE_RECIPIENTS) break;
+  }
+  return out;
+}
+
 export function matchStaffEmail(assignee: string, staff: StaffMember[]): string {
   const key = nameKey(assignee);
   if (!key) return "";

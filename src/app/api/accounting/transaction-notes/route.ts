@@ -3,7 +3,7 @@ import { isFeatureEnabled } from "@/config/features";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { listAccountingStaff } from "@/lib/staff";
 import { sendEmail } from "@/lib/email";
-import { normalizeNoteBody, resolveRecipients } from "@/lib/work-order-notes";
+import { normalizeNoteBody, resolveRecipients, knownStaffEmails } from "@/lib/work-order-notes";
 import { transactionNoteEmail } from "@/lib/transaction-notes";
 import {
   addTransactionNote,
@@ -117,13 +117,16 @@ export async function POST(req: NextRequest) {
   const { body, html } = readNoteBody(b, normalizeNoteBody);
   if (!transactionId || !body) return NextResponse.json({ error: "Write a note first." }, { status: 400 });
 
-  // Only people with Accounting access — never an arbitrary address.
+  // Only people with Accounting access — never an arbitrary address. Recipients
+  // are whoever's ticked in "Email to" plus anyone @mentioned in the note.
   const wantsEmail = b?.emailTo !== undefined && b?.emailTo !== null;
-  const picked = resolveRecipients(b?.emailTo, wantsEmail ? await listAccountingStaff() : []);
+  const hasMentions = Array.isArray(b?.mentions) && b.mentions.length > 0;
+  const staff = wantsEmail || hasMentions ? await listAccountingStaff() : [];
+  const picked = resolveRecipients(b?.emailTo, staff);
   if ("error" in picked) {
     return NextResponse.json({ error: "Pick people with Accounting access to email." }, { status: 400 });
   }
-  const recipients = picked.emails;
+  const recipients = [...new Set([...picked.emails, ...knownStaffEmails(b?.mentions, staff)])];
 
   try {
     const txn = await transactionForNote(transactionId);
