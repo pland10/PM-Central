@@ -109,12 +109,23 @@ export function CloseCalendar({
     [active, hiddenOwners]
   );
   const occ = useMemo(() => occurrencesBetween(visible, first, last), [visible, first, last]);
-  // The task list shows per-day tasks (every business day / chosen weekdays) only
-  // for today (the grid shows every day); otherwise they'd fill the list.
-  const listed = useMemo(
-    () => occ.filter((o) => o.date === today || !isPerDay(byId.get(o.eventId) ?? { frequency: "monthly" })),
-    [occ, byId, today]
-  );
+  // The task list shows per-day tasks (every business day / chosen weekdays)
+  // sparingly — the grid shows every day: each one's next occurrence (today's
+  // if it's due today) plus any missed ones (past, not done when the page
+  // loaded, so ticking one off doesn't make it jump out of the list).
+  const listed = useMemo(() => {
+    const next = new Map<number, string>();
+    for (const o of occ) {
+      if (o.date < today) continue;
+      const cur = next.get(o.eventId);
+      if (!cur || o.date < cur) next.set(o.eventId, o.date);
+    }
+    return occ.filter((o) => {
+      if (!isPerDay(byId.get(o.eventId) ?? { frequency: "monthly" })) return true;
+      if (o.date < today) return !initialStatuses[keyOf(o)];
+      return next.get(o.eventId) === o.date;
+    });
+  }, [occ, byId, today, initialStatuses]);
 
   async function toggle(o: Occurrence) {
     setError("");
