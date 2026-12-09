@@ -8,6 +8,8 @@ import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import Placeholder from "@tiptap/extension-placeholder";
 import { shrinkForUpload } from "@/lib/photo-shrink-client";
+import { mentionExtension, mentionEmails } from "@/components/note-mention";
+import type { StaffMember } from "@/lib/work-order-notes";
 
 // Rich-text box for notes (Maintenance): bold / italic / underline, lists,
 // links, pictures and PDFs (pick a file, paste or drag one in — uploaded to
@@ -46,6 +48,8 @@ export default function RichNoteEditor({
   onChange,
   onBusyChange,
   uploadUrl = DEFAULT_UPLOAD_URL,
+  mentionStaff,
+  onMentionsChange,
 }: {
   ariaLabel: string;
   initialHtml?: string;
@@ -53,11 +57,18 @@ export default function RichNoteEditor({
   onChange: (html: string, text: string) => void;
   onBusyChange?: (busy: boolean) => void; // true while a picture uploads
   uploadUrl?: string; // where pictures go (each section checks its own access)
+  // Staff who can be @mentioned; when given, typing "@" opens a typeahead and
+  // onMentionsChange reports the emails mentioned (for the notes email).
+  mentionStaff?: StaffMember[];
+  onMentionsChange?: (emails: string[]) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const editorRef = useRef<Editor | null>(null);
+  // Keep the live staff list reachable from the (once-built) mention suggestion.
+  const staffRef = useRef<StaffMember[]>(mentionStaff ?? []);
+  staffRef.current = mentionStaff ?? [];
 
   async function insertPictures(files: File[], at?: number) {
     const pics = files.filter(isAttachable);
@@ -110,6 +121,7 @@ export default function RichNoteEditor({
       Link.configure({ openOnClick: false, autolink: true, defaultProtocol: "https", HTMLAttributes: { target: "_blank", rel: "noopener noreferrer" } }),
       Image.configure({ inline: false, allowBase64: false }),
       Placeholder.configure({ placeholder: placeholder ?? "" }),
+      ...(mentionStaff ? [mentionExtension(staffRef)] : []),
     ],
     content: initialHtml || "",
     editorProps: {
@@ -140,6 +152,7 @@ export default function RichNoteEditor({
     },
     onUpdate: ({ editor }) => {
       onChange(editor.isEmpty ? "" : editor.getHTML(), editor.getText({ blockSeparator: "\n" }).trim());
+      onMentionsChange?.(mentionEmails(editor));
     },
   });
   editorRef.current = editor;
