@@ -62,6 +62,7 @@ export function NotesPanel({
   const [notes, setNotes] = useState<WorkOrderNote[] | null>(null);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [emailTo, setEmailTo] = useState<string[]>([]);
+  const [mentions, setMentions] = useState<string[]>([]); // emails @mentioned in the new note
   const [body, setBody] = useState("");
   const [bodyHtml, setBodyHtml] = useState(""); // rich mode
   const [editorKey, setEditorKey] = useState(0); // bump to clear the rich editor
@@ -147,14 +148,17 @@ export function NotesPanel({
   async function add(withEmail: boolean) {
     const text = body.trim();
     if (!text && !(rich && hasPicture(bodyHtml))) return;
-    const note = rich ? { ...postKey, body: text, bodyHtml } : { ...postKey, body: text };
+    const base = rich ? { ...postKey, body: text, bodyHtml } : { ...postKey, body: text };
+    // @mentions always ride along — mentioned people get emailed on save, even
+    // from the plain "Add note" button. "Add note & email" adds the picker's people.
+    const payload = { ...base, ...(mentions.length ? { mentions } : {}), ...(withEmail ? { emailTo } : {}) };
     setBusy(true);
     setMsg(null);
     try {
       const res = await fetch(api, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(withEmail ? { ...note, emailTo } : note),
+        body: JSON.stringify(payload),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || `Failed (${res.status})`);
@@ -162,14 +166,13 @@ export function NotesPanel({
       setNotes(next);
       setBody("");
       setBodyHtml("");
+      setMentions([]);
       setEditorKey((k) => k + 1);
       onAdded?.(d.note, next.length);
-      if (withEmail) {
-        setMsg(
-          d.emailed
-            ? { tone: "ok", text: `Note added and emailed ${emailTo.join(", ")}.` }
-            : { tone: "err", text: `Note added, but the email didn't send: ${d.emailError || "unknown error"}` }
-        );
+      if (d.emailed) {
+        setMsg({ tone: "ok", text: `Note added and emailed ${d.note.emailedTo ?? "them"}.` });
+      } else if (d.emailError) {
+        setMsg({ tone: "err", text: `Note added, but the email didn't send: ${d.emailError || "unknown error"}` });
       }
     } catch (e) {
       setMsg({ tone: "err", text: e instanceof Error ? e.message : "Could not save the note." });
@@ -177,6 +180,11 @@ export function NotesPanel({
       setBusy(false);
     }
   }
+
+  // Names of the people @mentioned in the new note (for the "will email" hint).
+  const mentionNames = mentions.map(
+    (email) => staff.find((s) => s.email.toLowerCase() === email.toLowerCase())?.name ?? email
+  );
 
   const empty = !body.trim() && !(rich && hasPicture(bodyHtml));
   const editEmpty = !!editing && !editing.text.trim() && !(rich && hasPicture(editing.html ?? ""));
@@ -208,6 +216,8 @@ export function NotesPanel({
                   placeholder={placeholder}
                   onBusyChange={setUploading}
                   uploadUrl={imageUploadUrl}
+                  mentionStaff={staff}
+                  onMentionsChange={setMentions}
                   onChange={(html, text) => {
                     setBodyHtml(html);
                     setBody(text);
@@ -242,7 +252,7 @@ export function NotesPanel({
             <span className="text-xs text-slate-400">or</span>
             <button
               type="button"
-              disabled={busy || uploading || empty || emailTo.length === 0}
+              disabled={busy || uploading || empty || (emailTo.length === 0 && mentions.length === 0)}
               onClick={() => add(true)}
               className={`${btn} border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}
             >
@@ -250,6 +260,11 @@ export function NotesPanel({
             </button>
             <RecipientPicker staff={staff} value={emailTo} onChange={setEmailTo} />
           </div>
+          {mentionNames.length > 0 && (
+            <p className="text-xs text-slate-500">
+              Will email {mentionNames.join(", ")} (mentioned) when you add the note.
+            </p>
+          )}
           {msg && (
             <p className={`text-xs ${msg.tone === "ok" ? "text-emerald-700" : "text-red-600"}`}>{msg.text}</p>
           )}

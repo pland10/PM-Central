@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { listStaff } from "@/lib/staff";
 import { sendEmail } from "@/lib/email";
-import { matchStaffEmail, noteEmail, normalizeNoteBody, resolveRecipients } from "@/lib/work-order-notes";
+import { matchStaffEmail, noteEmail, normalizeNoteBody, resolveRecipients, knownStaffEmails } from "@/lib/work-order-notes";
 import { addNote, deleteNote, listNotes, markEmailed, noteAuthor, updateNote } from "@/lib/work-order-notes-db";
 import { resolveWorkOrder } from "@/lib/work-order-note-target";
 import { getTech } from "@/lib/work-order-tech-db";
@@ -114,13 +114,17 @@ export async function POST(req: NextRequest) {
   const { body, html } = readBody(b);
   if (!woId || !body) return NextResponse.json({ error: "Write a note first." }, { status: 400 });
 
-  // Only PM-Central users can be emailed — never an arbitrary address.
+  // Only PM-Central users can be emailed — never an arbitrary address. Recipients
+  // are whoever's ticked in "Email to" plus anyone @mentioned in the note (those
+  // email on save even without the picker).
   const wantsEmail = b?.emailTo !== undefined && b?.emailTo !== null;
-  const picked = resolveRecipients(b?.emailTo, wantsEmail ? await listStaff() : []);
+  const hasMentions = Array.isArray(b?.mentions) && b.mentions.length > 0;
+  const staff = wantsEmail || hasMentions ? await listStaff() : [];
+  const picked = resolveRecipients(b?.emailTo, staff);
   if ("error" in picked) {
     return NextResponse.json({ error: "Pick people who use PM-Central to email." }, { status: 400 });
   }
-  const recipients = picked.emails;
+  const recipients = [...new Set([...picked.emails, ...knownStaffEmails(b?.mentions, staff)])];
 
   try {
     const found = await resolveWorkOrder(woId);

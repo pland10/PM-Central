@@ -1,8 +1,16 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import RichNoteEditor from "@/components/RichNoteEditor";
+
+beforeAll(() => {
+  // jsdom doesn't implement elementFromPoint; ProseMirror calls it when it reads
+  // caret coordinates. Returning null is enough for it to no-op.
+  if (!document.elementFromPoint) {
+    document.elementFromPoint = () => null;
+  }
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -76,6 +84,29 @@ describe("RichNoteEditor", () => {
     expect(html).toContain("https://s.co/notes/a.png");
     expect(html).toContain("https://s.co/notes/b.png");
     expect(html.indexOf("a.png")).toBeLessThan(html.indexOf("b.png"));
+  });
+
+  it("typing @ opens a staff typeahead; picking someone reports their email", async () => {
+    const onMentions = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <RichNoteEditor
+        ariaLabel="New note"
+        initialHtml="<p></p>"
+        mentionStaff={[
+          { name: "Jasper Jed Belen", email: "jasper@pmi.com" },
+          { name: "Paul Landman", email: "paul@pmi.com" },
+        ]}
+        onMentionsChange={onMentions}
+        onChange={() => {}}
+      />
+    );
+    const box = await screen.findByRole("textbox");
+    box.focus();
+    await user.type(box, "@jas");
+    const option = await screen.findByRole("option", { name: /Jasper/i });
+    await user.click(option);
+    await waitFor(() => expect(onMentions).toHaveBeenCalledWith(["jasper@pmi.com"]));
   });
 
   it("uploads to the URL it's given (Accounting has its own)", async () => {
