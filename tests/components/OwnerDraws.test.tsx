@@ -140,6 +140,28 @@ describe("OwnerDraws", () => {
     expect(screen.getByText(/Cleared \$1,500\.00 · Pending \$900\.00/)).toBeInTheDocument();
   });
 
+  it("the payments link is green when everything has cleared, red when anything hasn't", () => {
+    const pay = (id: string, status: DrawPayment["status"]): DrawPayment => ({
+      id,
+      kind: "rent",
+      payer: "Jane Renter",
+      property: "12 Oak Ave",
+      amount: 100,
+      datePosted: "2026-11-01",
+      status,
+      clearDate: null,
+      expectedClear: null,
+      returnDate: null,
+    });
+    view({ payments: { "75": [pay("a", "cleared"), pay("b", "non_ach")], "9": [pay("c", "cleared"), pay("d", "pending"), pay("e", "returned")] } });
+    const green = within(rowOf("Grant Holdings")).getByRole("button", { name: "2 payments" });
+    expect(green).toHaveAttribute("title", "All cleared");
+    expect(green.className).toMatch(/text-emerald/);
+    const red = within(rowOf("Able Trust")).getByRole("button", { name: "3 payments" });
+    expect(red).toHaveAttribute("title", "2 not cleared yet");
+    expect(red.className).toMatch(/text-red/);
+  });
+
   it("no payments link without access to tenant payments", () => {
     view(); // payments not passed
     expect(screen.queryByRole("button", { name: /payments?$/ })).not.toBeInTheDocument();

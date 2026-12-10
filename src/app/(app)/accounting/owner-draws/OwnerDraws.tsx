@@ -7,7 +7,7 @@ import { applyRecord, monthLabel, round2, type DrawRecord, type DrawRow } from "
 import type { NoteSummary } from "@/lib/work-order-notes-db";
 import { NotesCell } from "@/app/(app)/work-orders/NotesCell";
 import { NotesPanel } from "@/components/NotesPanel";
-import { paymentDay, paymentStatus, paymentTotals, type DrawPayment } from "@/lib/owner-draw-payments";
+import { notClearedCount, paymentDay, paymentStatus, paymentTotals, type DrawPayment } from "@/lib/owner-draw-payments";
 
 // Accounting → Owner Draws table (replaces the monthly Owner Draws sheet).
 // Balance / Reserve / Unpaid bills come from Rentvine and can be edited for the
@@ -260,7 +260,10 @@ export function OwnerDraws({
                           <button
                             type="button"
                             onClick={() => setOpenPay((o) => ({ ...o, [r.portfolioId]: !o[r.portfolioId] }))}
-                            className="mt-0.5 block w-full text-right text-xs text-brand-600 hover:underline"
+                            title={notClearedCount(payments![r.portfolioId]) ? `${notClearedCount(payments![r.portfolioId])} not cleared yet` : "All cleared"}
+                            className={`mt-0.5 block w-full text-right text-xs font-medium hover:underline ${
+                              notClearedCount(payments![r.portfolioId]) ? "text-red-600" : "text-emerald-600"
+                            }`}
                           >
                             {payments![r.portfolioId].length} {payments![r.portfolioId].length === 1 ? "payment" : "payments"}
                           </button>
