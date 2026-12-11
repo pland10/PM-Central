@@ -74,6 +74,21 @@ describe("TransactionsTable", () => {
     }
   });
 
+  it("on phones the summary tiles and the filters fold away to give the table room", async () => {
+    const { user } = setup();
+    const btn = screen.getByRole("button", { name: /^Summary/ });
+    expect(btn).toHaveAttribute("aria-expanded", "false");
+    expect(btn.className).toMatch(/sm:hidden/);
+    const tiles = document.getElementById(btn.getAttribute("aria-controls")!)!;
+    expect(tiles.className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(tiles.className).toMatch(/sm:block/);
+    expect(within(tiles).getByText("$300.00")).toBeInTheDocument();
+    await user.click(btn);
+    expect(btn).toHaveAttribute("aria-expanded", "true");
+    expect(tiles.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    expect(screen.getByRole("button", { name: /^Filters/ })).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("shows a summary across all rows", () => {
     setup();
     // total spend = 100 + 200
