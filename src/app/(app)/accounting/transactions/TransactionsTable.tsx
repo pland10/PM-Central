@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { DataTable, type Column, type Facet } from "@/components/DataTable";
 import { Modal } from "@/components/Modal";
@@ -284,6 +284,8 @@ export function TransactionsTable({
   // (so it also catches rows beyond the loaded cap) and returns the ids it
   // archived, which powers Undo for ~10 seconds afterwards.
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const summaryId = useId();
   const [reviewing, setReviewing] = useState(false);
   const [undo, setUndo] = useState<{ ids: string[]; count: number } | null>(null);
 
@@ -967,6 +969,21 @@ export function TransactionsTable({
         <ReviewBox items={reviewRows} candidatesFrom={tableRows} onAction={review} notes={notes} />
       )}
 
+      {/* On phones the totals fold behind one line so the table gets the screen. */}
+      <button
+        type="button"
+        onClick={() => setSummaryOpen((o) => !o)}
+        aria-expanded={summaryOpen}
+        aria-controls={summaryId}
+        className="mb-3 flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-sm text-slate-700 sm:hidden"
+      >
+        <span>
+          Summary · {summary.count.toLocaleString()} transactions · {formatCurrencyCents(summary.totalSpend)}
+        </span>
+        <span aria-hidden="true" className="text-slate-400">{summaryOpen ? "▴" : "▾"}</span>
+      </button>
+
+      <div id={summaryId} className={summaryOpen ? "block" : "hidden sm:block"}>
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <SummaryTile label="Transactions" value={String(summary.count)} />
         <SummaryTile label="Total spend" value={formatCurrencyCents(summary.totalSpend)} />
@@ -1013,6 +1030,7 @@ export function TransactionsTable({
           )}
         </p>
       )}
+      </div>
 
       {error && (
         <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>
@@ -1133,6 +1151,7 @@ export function TransactionsTable({
         initialFacets={{ status: "active" }}
         initialSort={{ key: "postedDate", dir: "desc" }}
         exportName="Transactions"
+        collapsibleFilters
       />
 
       {splitFor && (
