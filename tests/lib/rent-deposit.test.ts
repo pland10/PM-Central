@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRentCategory, rentDepositNote, cleanRecipientList } from "@/lib/rent-deposit";
+import { isRentCategory, rentDepositNote, cleanRecipientList, depositNoticeKind, depositNote } from "@/lib/rent-deposit";
 
 describe("isRentCategory", () => {
   it("matches the Rent category only", () => {
@@ -8,6 +8,25 @@ describe("isRentCategory", () => {
     expect(isRentCategory("Rent Ready Cleaning")).toBe(false);
     expect(isRentCategory("")).toBe(false);
     expect(isRentCategory(null)).toBe(false);
+  });
+});
+
+describe("depositNoticeKind", () => {
+  it("knows Rent and Owner Contribution, nothing else", () => {
+    expect(depositNoticeKind("Rent")).toBe("rent");
+    expect(depositNoticeKind(" owner contribution ")).toBe("owner");
+    expect(depositNoticeKind("Owner Contributions")).toBe("owner");
+    expect(depositNoticeKind("Owner Draw")).toBeNull();
+    expect(depositNoticeKind(null)).toBeNull();
+  });
+});
+
+describe("depositNote", () => {
+  it("words the owner contribution note the same way as rent", () => {
+    expect(depositNote("owner", { property: "12 Main St", amount: -1000, date: "2026-12-11" })).toBe(
+      "Owner contribution was deposited for 12 Main St ($1,000.00 on Dec 11)."
+    );
+    expect(depositNote("rent", { property: "12 Main St", amount: -1000, date: null })).toBe("Rent was deposited for 12 Main St ($1,000.00).");
   });
 });
 

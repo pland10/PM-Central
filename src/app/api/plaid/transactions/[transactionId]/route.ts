@@ -122,8 +122,8 @@ export async function PATCH(
     return NextResponse.json({ error: "Could not save." }, { status: 500 });
   }
 
-  // Rent deposit notice: once the row is categorized Rent and has a property,
-  // add "Rent was deposited for …" to its notes and email the chosen people
+  // Rent deposit notice: once the row is categorized Rent (or Owner
+  // Contribution) and has a property, add "… was deposited for …" to its notes and email the chosen people
   // (src/lib/rent-deposit-notice.ts). Sent once; never fails the save.
   let rentNote = null;
   if (patch.categoryOverride !== undefined || patch.propertyId !== undefined) {
