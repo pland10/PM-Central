@@ -144,6 +144,16 @@ live balance; it reads Rentvine:
   already posted (balance dropped / a distribution exists), it **reconstructs**
   from Rentvine instead of snapshotting the now-too-low live number.
 
+**Shared workflow — no manual refresh.** Two people work the page (one approves,
+another pays), and today a change by one isn't seen by the other until a hard
+refresh. Fix: poll the **saved records only** (`owner_draw` lock/approve/paid/
+notes/overrides) every ~15s and on window focus, and merge them client-side with
+the existing `applyRecord` so ticks appear on the other screen on their own.
+Critical: poll the DB records, **not Rentvine** — the balance/reserve/unpaid come
+from the rate-limited, 5-min-cached Portfolio Balances report
+(`src/lib/owner-draws-rentvine.ts`), so a records-only poll is cheap and never
+risks a 429. The live figures keep their own cadence / the Refresh button.
+
 **Data model.** Reuse the existing `DrawRecord` snapshot
 (`src/lib/owner-draws.ts`, `owner-draws-db.ts`); add `lockedAt` / `lockedBy`
 distinct from `approvedAt` / `paidAt`, and compute `frozen` from `lockedAt`
@@ -160,10 +170,10 @@ the current-vs-locked figures; a Lock column separate from Approved/Paid.
   locked one at a time (with an optional "lock all shown").
 - **All draws go through Rentvine, never outside**, so the owner-distribution
   transaction is always present as the reconcile backstop for a forgotten lock.
+- **Approve is used** — keep the three states (Lock → Approved → Paid); one
+  person approves, another pays, so the records-only poll above matters.
 
 **Open questions (settle before building).**
-- **Is Approve used at all?** If only Paid is used in practice, simplify to
-  **Lock → Paid** and drop Approve.
 - **Auto-lock?** Could the lock fire automatically (e.g. on the draw date), or
   stay always-manual.
 
