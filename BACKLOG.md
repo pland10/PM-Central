@@ -172,10 +172,9 @@ the current-vs-locked figures; a Lock column separate from Approved/Paid.
   transaction is always present as the reconcile backstop for a forgotten lock.
 - **Approve is used** — keep the three states (Lock → Approved → Paid); one
   person approves, another pays, so the records-only poll above matters.
+- **Lock is always manual** — no auto-fire on a date; each row is locked by hand.
 
-**Open questions (settle before building).**
-- **Auto-lock?** Could the lock fire automatically (e.g. on the draw date), or
-  stay always-manual.
+No open questions — ready to build when scheduled.
 
 **TDD** (`tdd` skill): a locked row holds its figure while live Rentvine
 changes; unlock/re-lock re-pulls; Paid makes it final; and the current
