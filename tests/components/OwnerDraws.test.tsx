@@ -154,6 +154,16 @@ describe("OwnerDraws", () => {
     const payList = screen.getByRole("list", { name: "Payments for Grant Holdings" });
     const billList = screen.getByRole("list", { name: "Bills for Grant Holdings" });
     expect(payList.closest("tr")).toBe(billList.closest("tr")); // one row, two columns
+    // Bills line up under the "Unpaid bills" header; payments sit to its left.
+    const startCol = (el: HTMLElement) => {
+      let n = 0;
+      for (let c = el.closest("td")!.previousElementSibling; c; c = c.previousElementSibling) n += (c as HTMLTableCellElement).colSpan;
+      return n;
+    };
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(startCol(billList)).toBe(headers.indexOf("Unpaid bills"));
+    expect(startCol(payList)).toBeLessThan(startCol(billList));
+    expect(within(payList).queryByText(/12 Oak Ave/)).not.toBeInTheDocument(); // no address on payments
     // Either one alone still opens.
     await userEvent.click(within(grant).getByRole("button", { name: "1 payment" }));
     expect(screen.queryByRole("list", { name: "Payments for Grant Holdings" })).not.toBeInTheDocument();
