@@ -84,4 +84,10 @@ export function paymentTotals(list: DrawPayment[]): { cleared: number; pending: 
   return { cleared: Math.round(cleared * 100) / 100, pending: Math.round(pending * 100) / 100 };
 }
 
+// Payments that haven't cleared yet (pending, or returned). Cleared and
+// non-ACH payments are done. Colors the "N payments" link on Owner Draws.
+export function notClearedCount(list: DrawPayment[]): number {
+  return list.filter((p) => p.status !== "cleared" && p.status !== "non_ach").length;
+}
+
 export { day as paymentDay };

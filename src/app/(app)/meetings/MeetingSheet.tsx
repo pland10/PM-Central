@@ -46,6 +46,7 @@ export function MeetingSheet({
   squatterWatch,
   removed,
   canCreateLsTask = false,
+  lsPending = {},
 }: {
   header?: ReactNode;
   date: string;
@@ -54,6 +55,8 @@ export function MeetingSheet({
   squatterWatch: MeetingRow[];
   removed: MeetingRow[];
   canCreateLsTask?: boolean; // "+ LS task" on each house (meeting editors)
+  // LS tasks per house still waiting to be added in LeadSimple (Meetings → LS tasks).
+  lsPending?: Record<string, number>;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -62,6 +65,7 @@ export function MeetingSheet({
   const seed = Object.fromEntries([...rentals, ...squatterWatch].map((r) => [r.id, r.note]));
   const [notes, setNotes] = useState<Record<string, string>>(seed);
   const [lsTaskFor, setLsTaskFor] = useState<MeetingRow | null>(null);
+  const [lsWaiting, setLsWaiting] = useState<Record<string, number>>(lsPending);
   const [saved, setSaved] = useState<Record<string, SaveState>>({});
   const [woNeeded, setWoNeeded] = useState<Record<string, boolean>>(
     Object.fromEntries([...rentals, ...squatterWatch].map((r) => [r.id, r.woNeeded]))
@@ -189,17 +193,29 @@ export function MeetingSheet({
           />
           WO needed
         </label>
-        {canCreateLsTask && (
-          <button
-            type="button"
-            onClick={() => setLsTaskFor(r)}
-            aria-label={`LS task for ${r.label}`}
-            title="Create a LeadSimple ToDo Task for this house"
-            className="shrink-0 whitespace-nowrap rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:border-brand-400 hover:text-brand-700"
-          >
-            + LS task
-          </button>
-        )}
+        {canCreateLsTask && (() => {
+          // Stays marked until the waiting tasks are added in LeadSimple.
+          const waiting = lsWaiting[r.id] ?? 0;
+          return (
+            <button
+              type="button"
+              onClick={() => setLsTaskFor(r)}
+              aria-label={`LS task for ${r.label}`}
+              title={
+                waiting
+                  ? `${waiting} LS task${waiting === 1 ? "" : "s"} waiting to be added in LeadSimple`
+                  : "Create a LeadSimple ToDo Task for this house"
+              }
+              className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-1 text-[11px] font-medium ${
+                waiting
+                  ? "border-amber-400 bg-amber-100 text-amber-900 hover:bg-amber-200"
+                  : "border-slate-300 bg-white text-slate-600 hover:border-brand-400 hover:text-brand-700"
+              }`}
+            >
+              {waiting ? `✓ LS task (${waiting})` : "+ LS task"}
+            </button>
+          );
+        })()}
         </div>
         <div className="mt-1 flex items-center justify-between text-[11px]">
           <span className="text-slate-400">
@@ -307,6 +323,7 @@ export function MeetingSheet({
           meetingDate={date}
           today={new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" })}
           onClose={() => setLsTaskFor(null)}
+          onSaved={() => setLsWaiting((w) => ({ ...w, [lsTaskFor.id]: (w[lsTaskFor.id] ?? 0) + 1 }))}
         />
       )}
       {/* Dim while the next date loads, so the switch is obviously happening. */}

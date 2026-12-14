@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupDrawPayments, paymentStatus, paymentTotals, type DrawPayment } from "@/lib/owner-draw-payments";
+import { groupDrawPayments, paymentStatus, paymentTotals, notClearedCount, type DrawPayment } from "@/lib/owner-draw-payments";
 
 const row = (o: Record<string, unknown>) => ({
   source_id: "rvpay_1",
@@ -73,5 +73,13 @@ describe("paymentStatus", () => {
         p({ status: "returned", amount: 999 }),
       ])
     ).toEqual({ cleared: 150, pending: 25.5 });
+  });
+});
+
+describe("notClearedCount", () => {
+  const p = (status: DrawPayment["status"]) => ({ status }) as DrawPayment;
+  it("counts pending and returned payments; cleared and non-ACH are done", () => {
+    expect(notClearedCount([p("cleared"), p("non_ach")])).toBe(0);
+    expect(notClearedCount([p("cleared"), p("pending"), p("returned")])).toBe(2);
   });
 });

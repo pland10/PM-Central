@@ -66,6 +66,25 @@ function setup(props: Partial<Parameters<typeof DataTable<Row>>[0]> = {}) {
 }
 
 describe("DataTable", () => {
+  it("collapsibleFilters: on phones the filters fold behind a Filters button showing how many are active", async () => {
+    const { user } = setup({ collapsibleFilters: true, initialFacets: { status: "active" } });
+    const btn = screen.getByRole("button", { name: "Filters · 1 active" });
+    expect(btn).toHaveAttribute("aria-expanded", "false");
+    expect(btn.className).toMatch(/sm:hidden/);
+    const panel = screen.getByPlaceholderText("Search…").parentElement!;
+    expect(panel.id).toBe(btn.getAttribute("aria-controls"));
+    expect(panel.className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(panel.className).toMatch(/sm:contents/);
+    await user.click(btn);
+    expect(btn).toHaveAttribute("aria-expanded", "true");
+    expect(panel.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+  });
+
+  it("no Filters button unless collapsibleFilters is set", () => {
+    setup();
+    expect(screen.queryByRole("button", { name: /^Filters/ })).not.toBeInTheDocument();
+  });
+
   it("renders every row and the count", () => {
     const { addresses } = setup();
     expect(addresses()).toEqual(["66 Francis Court", "25 Thorney Lane", "9 Oak Ave", "120 Pine St"]);

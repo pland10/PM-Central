@@ -121,6 +121,15 @@ export async function listLsTasks(): Promise<{ pending: QueuedTask[]; done: Queu
   return { pending: all.filter((t) => !t.doneAt), done: all.filter((t) => t.doneAt).reverse() };
 }
 
+// How many tasks each house still has waiting (not yet added in LeadSimple),
+// for the "+ LS task" button on the Monday meeting.
+export async function pendingLsTaskCounts(): Promise<Record<string, number>> {
+  await ensure();
+  const rows = await prisma.$queryRaw<Array<{ property_id: string; n: number }>>(Prisma.sql`
+    SELECT property_id, count(*)::int AS n FROM ls_task_queue WHERE done_at IS NULL GROUP BY property_id`);
+  return Object.fromEntries(rows.map((r) => [r.property_id, Number(r.n)]));
+}
+
 export async function setLsTaskDone(id: number, done: boolean, by: string): Promise<QueuedTask | null> {
   await ensure();
   const rows = done

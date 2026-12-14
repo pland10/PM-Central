@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { downloadXlsx, todayStamp, type ExportCell } from "@/lib/export-excel";
 import { useDataView } from "@/components/DataViewContext";
 
@@ -94,6 +94,7 @@ export function DataTable<T>({
   scrollBox = false,
   rowClassName,
   columnsKey,
+  collapsibleFilters = false,
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -130,8 +131,13 @@ export function DataTable<T>({
   // When set, a Columns button lets each person hide columns; their choice is
   // remembered in this browser under this key (one per table).
   columnsKey?: string;
+  // On phones, fold the search box and filter dropdowns behind a "Filters"
+  // button so the table gets the screen. Wider screens always show them.
+  collapsibleFilters?: boolean;
 }) {
   const [q, setQ] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
 
   // Scroll-box mode: fit the box to the screen space below its own top edge,
   // so only the table scrolls — the page (and whatever sits above the table)
@@ -421,6 +427,19 @@ export function DataTable<T>({
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
+        {collapsibleFilters && (
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((o) => !o)}
+            aria-expanded={filtersOpen}
+            aria-controls={filtersId}
+            className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-600 sm:hidden"
+          >
+            Filters{filtersActive ? ` · ${activeCount} active` : ""}
+            <span aria-hidden="true"> {filtersOpen ? "▴" : "▾"}</span>
+          </button>
+        )}
+        <div id={filtersId} className={collapsibleFilters && !filtersOpen ? "hidden sm:contents" : "contents"}>
         {search && (
           <input
             value={q}
@@ -458,6 +477,7 @@ export function DataTable<T>({
             </button>
           </>
         )}
+        </div>
         <span className="ml-auto text-xs text-slate-500">
           {filtered.length} of {rows.length}
         </span>

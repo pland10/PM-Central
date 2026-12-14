@@ -142,6 +142,46 @@ describe("OwnerDraws", () => {
     expect(screen.getByText(/Cleared \$1,500\.00 · Pending \$900\.00/)).toBeInTheDocument();
   });
 
+  it("shows payments and bills side by side when both are open", async () => {
+    const p: DrawPayment = {
+      id: "rvpay_1", kind: "rent", payer: "Jane Renter", property: "12 Oak Ave", amount: 1500, datePosted: "2026-11-01",
+      status: "cleared", clearDate: "2026-11-04", expectedClear: null, returnDate: null,
+    };
+    view({ payments: { "75": [p] } });
+    const grant = rowOf("Grant Holdings");
+    await userEvent.click(within(grant).getByRole("button", { name: "1 payment" }));
+    await userEvent.click(within(grant).getByRole("button", { name: "2 bills" }));
+    const payList = screen.getByRole("list", { name: "Payments for Grant Holdings" });
+    const billList = screen.getByRole("list", { name: "Bills for Grant Holdings" });
+    expect(payList.closest("tr")).toBe(billList.closest("tr")); // one row, two columns
+    // Either one alone still opens.
+    await userEvent.click(within(grant).getByRole("button", { name: "1 payment" }));
+    expect(screen.queryByRole("list", { name: "Payments for Grant Holdings" })).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Bills for Grant Holdings" })).toBeInTheDocument();
+  });
+
+  it("the payments link is green when everything has cleared, red when anything hasn't", () => {
+    const pay = (id: string, status: DrawPayment["status"]): DrawPayment => ({
+      id,
+      kind: "rent",
+      payer: "Jane Renter",
+      property: "12 Oak Ave",
+      amount: 100,
+      datePosted: "2026-11-01",
+      status,
+      clearDate: null,
+      expectedClear: null,
+      returnDate: null,
+    });
+    view({ payments: { "75": [pay("a", "cleared"), pay("b", "non_ach")], "9": [pay("c", "cleared"), pay("d", "pending"), pay("e", "returned")] } });
+    const green = within(rowOf("Grant Holdings")).getByRole("button", { name: "2 payments" });
+    expect(green).toHaveAttribute("title", "All cleared");
+    expect(green.className).toMatch(/text-emerald/);
+    const red = within(rowOf("Able Trust")).getByRole("button", { name: "3 payments" });
+    expect(red).toHaveAttribute("title", "2 not cleared yet");
+    expect(red.className).toMatch(/text-red/);
+  });
+
   it("no payments link without access to tenant payments", () => {
     view(); // payments not passed
     expect(screen.queryByRole("button", { name: /payments?$/ })).not.toBeInTheDocument();
