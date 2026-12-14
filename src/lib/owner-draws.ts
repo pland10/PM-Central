@@ -53,6 +53,8 @@ export type DrawRecord = {
   approvedBy: string | null;
   paidAt: string | null;
   paidBy: string | null;
+  lockedAt: string | null; // deliberate "lock the figure" — the Jan 2027 flow
+  lockedBy: string | null;
   snapshot: DrawSnapshot | null;
 };
 
@@ -77,7 +79,10 @@ export type DrawRow = {
   approvedBy: string | null;
   paidAt: string | null;
   paidBy: string | null;
-  frozen: boolean; // figures come from the approval snapshot
+  locked: boolean; // the figure is deliberately locked (snapshot held)
+  lockedAt: string | null;
+  lockedBy: string | null;
+  frozen: boolean; // figures come from the snapshot (locked, approved, paid, or past month)
   lastReserveLoweredBy: number; // reserve held back last month
 };
 
@@ -244,13 +249,13 @@ export function buildDrawRows(args: {
     const r = recById.get(p.portfolioId);
     if (p.balance !== 0 || p.reserve !== 0 || p.unpaid !== 0 || (r && hasContent(r))) ids.add(p.portfolioId);
   }
-  for (const r of args.records) if (r.snapshot && (r.approvedAt || r.paidAt || !args.live)) ids.add(r.portfolioId);
+  for (const r of args.records) if (r.snapshot && (r.lockedAt || r.approvedAt || r.paidAt || !args.live)) ids.add(r.portfolioId);
 
   const rows: DrawRow[] = [];
   for (const id of ids) {
     const rec = recById.get(id);
     const live = liveById.get(id);
-    const frozen = !!rec?.snapshot && (!!rec.approvedAt || !!rec.paidAt || !args.live);
+    const frozen = !!rec?.snapshot && (!!rec.lockedAt || !!rec.approvedAt || !!rec.paidAt || !args.live);
     const src: DrawSnapshot | null = frozen
       ? rec!.snapshot
       : live
@@ -271,6 +276,9 @@ export function buildDrawRows(args: {
       approvedBy: rec?.approvedBy ?? null,
       paidAt: rec?.paidAt ?? null,
       paidBy: rec?.paidBy ?? null,
+      locked: !!rec?.lockedAt,
+      lockedAt: rec?.lockedAt ?? null,
+      lockedBy: rec?.lockedBy ?? null,
       frozen,
       lastReserveLoweredBy: prev ? reserveLoweredBy(prev, prev.snapshot?.reserve ?? live?.reserve ?? 0) : 0,
     });
@@ -283,7 +291,7 @@ export function buildDrawRows(args: {
 // record with a snapshot brings its frozen figures; without one the row keeps
 // the Rentvine numbers it already had.
 export function applyRecord(row: DrawRow, rec: DrawRecord): DrawRow {
-  const frozen = !!rec.snapshot && (!!rec.approvedAt || !!rec.paidAt);
+  const frozen = !!rec.snapshot && (!!rec.lockedAt || !!rec.approvedAt || !!rec.paidAt);
   const src = frozen ? rec.snapshot! : { ...row.rentvine, bills: row.bills, name: row.name, owners: row.owners, hold: row.hold };
   return {
     ...row,
@@ -298,6 +306,9 @@ export function applyRecord(row: DrawRow, rec: DrawRecord): DrawRow {
     approvedBy: rec.approvedBy,
     paidAt: rec.paidAt,
     paidBy: rec.paidBy,
+    locked: !!rec.lockedAt,
+    lockedAt: rec.lockedAt,
+    lockedBy: rec.lockedBy,
     frozen,
   };
 }

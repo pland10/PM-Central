@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatCurrencyCents } from "@/lib/format";
 import { applyRecord, monthLabel, round2, type DrawRecord, type DrawRow } from "@/lib/owner-draws";
@@ -19,7 +19,7 @@ import { unitBreakdown, type DrawUnit } from "@/lib/owner-draw-units";
 
 type Field = "balance" | "reserve" | "unpaid";
 const FIELD_LABEL: Record<Field, string> = { balance: "Balance", reserve: "Reserve", unpaid: "Unpaid bills" };
-type Filter = "all" | "waiting" | "approved" | "paid" | "negative";
+type Filter = "all" | "waiting" | "approved" | "paid" | "negative" | "locked" | "live";
 
 const fmt2 = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const parseAmount = (s: string): number | null => {
@@ -72,6 +72,52 @@ export function OwnerDraws({
   const [notes, setNotes] = useState(noteSummaries);
   const [notesFor, setNotesFor] = useState<DrawRow | null>(null);
 
+  // Live collaboration: poll the saved records (not Rentvine) every 15s and on
+  // window focus, so one person's lock/approve/paid shows up on another's screen
+  // without a hard refresh. Busy rows (mid-save locally) are left alone.
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const lastSig = useRef("");
+  useEffect(() => {
+    if (!isCurrent) return;
+    let alive = true;
+    async function poll() {
+      try {
+        const res = await fetch(`/api/accounting/owner-draws?month=${month}`);
+        if (!res.ok || !alive) return;
+        const data = (await res.json().catch(() => ({}))) as { records?: DrawRecord[] };
+        if (!alive || !data.records) return;
+        const sig = JSON.stringify(data.records);
+        if (sig === lastSig.current) return; // nothing changed since last poll
+        lastSig.current = sig;
+        const byId = new Map(data.records.map((r) => [r.portfolioId, r]));
+        let unfroze = false;
+        const next = rowsRef.current.map((r) => {
+          if (busyRef.current[r.portfolioId]) return r; // don't clobber a local edit
+          const rec = byId.get(r.portfolioId);
+          const applied = rec ? applyRecord(r, rec) : r;
+          if (r.frozen && !applied.frozen) unfroze = true;
+          return applied;
+        });
+        setRows(next);
+        // A row went back to live elsewhere — re-pull today's Rentvine figures.
+        if (unfroze) router.refresh();
+      } catch {
+        /* transient — try again next tick */
+      }
+    }
+    const id = setInterval(poll, 15000);
+    const onFocus = () => poll();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      alive = false;
+      clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [isCurrent, month, router]);
+
   async function save(row: DrawRow, body: Record<string, unknown>): Promise<boolean> {
     setError("");
     setBusy((b) => ({ ...b, [row.portfolioId]: true }));
@@ -121,11 +167,14 @@ export function OwnerDraws({
       if (filter === "approved") return !!r.approvedAt && !r.paidAt;
       if (filter === "paid") return !!r.paidAt;
       if (filter === "negative") return r.figures.due < 0;
+      if (filter === "locked") return r.locked;
+      if (filter === "live") return !r.locked;
       return true;
     });
   }, [rows, query, filter]);
 
   const totalDue = round2(rows.reduce((s, r) => s + Math.max(0, r.figures.due), 0));
+  const lockedCount = rows.filter((r) => r.locked).length;
   const approved = rows.filter((r) => r.approvedAt).length;
   const paid = rows.filter((r) => r.paidAt).length;
 
@@ -162,6 +211,8 @@ export function OwnerDraws({
             className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
           >
             <option value="all">All owners</option>
+            <option value="locked">Locked</option>
+            <option value="live">Not locked (live)</option>
             <option value="waiting">Waiting for approval</option>
             <option value="approved">Approved, not paid</option>
             <option value="paid">Paid</option>
@@ -171,6 +222,9 @@ export function OwnerDraws({
         <div className="flex gap-4 text-sm text-slate-600">
           <span>
             Due to owners: <strong data-testid="total-due" className="text-ink">{formatCurrencyCents(totalDue)}</strong>
+          </span>
+          <span>
+            Locked {lockedCount}/{rows.length}
           </span>
           <span>
             Approved {approved}/{rows.length}
@@ -201,6 +255,7 @@ export function OwnerDraws({
               <th className="px-3 py-2 text-right">Reserve</th>
               <th className="px-3 py-2 text-right">Unpaid bills</th>
               <th className="px-3 py-2 text-right">Due to owner</th>
+              <th className="px-3 py-2 text-center">Locked</th>
               <th className="px-3 py-2 text-center">Approved</th>
               <th className="px-3 py-2 text-center">Paid</th>
               <th className="px-3 py-2">Notes</th>
@@ -208,7 +263,7 @@ export function OwnerDraws({
           </thead>
           <tbody className="divide-y divide-slate-100">
             {shown.map((r) => {
-              const locked = !!r.paidAt || busy[r.portfolioId];
+              const editDisabled = r.locked || !!r.paidAt || busy[r.portfolioId];
               return (
                 <Fragment key={r.portfolioId}>
                   <tr aria-label={r.name} className={r.paidAt ? "bg-emerald-50/40" : r.approvedAt ? "bg-sky-50/40" : ""}>
@@ -230,6 +285,15 @@ export function OwnerDraws({
                           On hold in Rentvine
                         </span>
                       )}
+                      {isCurrent && (
+                        <span
+                          className={`mt-1 ml-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                            r.locked ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500"
+                          }`}
+                        >
+                          {r.locked ? "Locked" : "Live"}
+                        </span>
+                      )}
                       <UnitList
                         name={r.name}
                         lines={unitBreakdown({ units: units[r.portfolioId] ?? [], payments: payments?.[r.portfolioId] ?? [], bills: r.bills })}
@@ -242,13 +306,13 @@ export function OwnerDraws({
                           label={`${FIELD_LABEL[f]} for ${r.name}`}
                           value={r.figures[f]}
                           edited={r.figures.edited[f]}
-                          disabled={locked}
+                          disabled={editDisabled}
                           onCommit={(raw) => setNumber(r, f, raw)}
                         />
                         {r.figures.edited[f] && (
                           <div className="mt-0.5 text-xs text-slate-500">
                             Rentvine: {formatCurrencyCents(r.rentvine[f])}{" "}
-                            {!r.paidAt && (
+                            {!r.paidAt && !r.locked && (
                               <button
                                 type="button"
                                 aria-label={`Reset ${FIELD_LABEL[f].toLowerCase()} for ${r.name}`}
@@ -299,6 +363,23 @@ export function OwnerDraws({
                     <td className="px-3 py-2 text-center align-top">
                       <input
                         type="checkbox"
+                        aria-label={`Lock ${r.name}`}
+                        checked={r.locked}
+                        disabled={busy[r.portfolioId] || (!isCurrent && !r.frozen)}
+                        onChange={(e) =>
+                          save(r, e.target.checked ? { action: "lock", expectDue: r.figures.due } : { action: "unlock" })
+                        }
+                        className="h-4 w-4"
+                      />
+                      {r.lockedAt && (
+                        <div className="mt-0.5 text-xs text-slate-500">
+                          {r.lockedBy} · {shortDate(r.lockedAt)}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-center align-top">
+                      <input
+                        type="checkbox"
                         aria-label={`Approve ${r.name}`}
                         checked={!!r.approvedAt}
                         disabled={!canApprove || busy[r.portfolioId] || (!isCurrent && !r.frozen)}
@@ -336,21 +417,29 @@ export function OwnerDraws({
                       />
                     </td>
                   </tr>
-                  {openPay[r.portfolioId] && payments?.[r.portfolioId] && (
-                    <PaymentsRow name={r.name} list={payments[r.portfolioId]} />
-                  )}
-                  {open[r.portfolioId] && (
+                  {((openPay[r.portfolioId] && payments?.[r.portfolioId]) || open[r.portfolioId]) && (
                     <tr className="bg-slate-50">
                       <td />
-                      <td colSpan={7} className="px-3 py-2">
-                        <ul className="space-y-0.5 text-xs text-slate-600">
-                          {r.bills.map((b, i) => (
-                            <li key={`${b.billId}-${i}`} className="flex w-80 max-w-full justify-between gap-4">
-                              <span>{b.description}</span>
-                              <span className="tabular-nums">{formatCurrencyCents(b.amount)}</span>
-                            </li>
-                          ))}
-                        </ul>
+                      <td colSpan={8} className="px-3 py-2">
+                        {/* Payments and bills side by side when both are open. */}
+                        <div className="flex flex-wrap items-start gap-x-10 gap-y-3">
+                          {openPay[r.portfolioId] && payments?.[r.portfolioId] && (
+                            <PaymentsList name={r.name} list={payments[r.portfolioId]} />
+                          )}
+                          {open[r.portfolioId] && (
+                            <div className="min-w-[16rem]">
+                              <div className="mb-1 text-xs font-medium text-slate-600">Bills</div>
+                              <ul aria-label={`Bills for ${r.name}`} className="space-y-0.5 text-xs text-slate-600">
+                                {r.bills.map((b, i) => (
+                                  <li key={`${b.billId}-${i}`} className="flex w-80 max-w-full justify-between gap-4">
+                                    <span>{b.description}</span>
+                                    <span className="tabular-nums">{formatCurrencyCents(b.amount)}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   )}
@@ -359,7 +448,7 @@ export function OwnerDraws({
             })}
             {shown.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-3 py-6 text-center text-slate-500">
+                <td colSpan={9} className="px-3 py-6 text-center text-slate-500">
                   {rows.length ? "No owners match." : "Nothing saved for this month."}
                 </td>
               </tr>
@@ -475,33 +564,30 @@ function UnitList({ name, lines, showReceived }: { name: string; lines: ReturnTy
 
 // The payments behind a "N payments" link: when, who, which property, how
 // much, and whether it has cleared.
-function PaymentsRow({ name, list }: { name: string; list: DrawPayment[] }) {
+function PaymentsList({ name, list }: { name: string; list: DrawPayment[] }) {
   const t = paymentTotals(list);
   return (
-    <tr className="bg-slate-50">
-      <td />
-      <td colSpan={7} className="px-3 py-2">
-        <div className="mb-1 text-xs font-medium text-slate-600">
-          Cleared {formatCurrencyCents(t.cleared)} · Pending {formatCurrencyCents(t.pending)}
-        </div>
-        <ul aria-label={`Payments for ${name}`} className="space-y-1 text-xs text-slate-600">
-          {list.map((p) => {
-            const st = paymentStatus(p);
-            return (
-              <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                <span className="w-12 shrink-0 tabular-nums text-slate-500">{p.datePosted ? paymentDay(p.datePosted) : ""}</span>
-                <span className="min-w-[8rem] flex-1">
-                  {p.payer ?? (p.kind === "owner" ? "Owner" : "Tenant")}
-                  {p.kind === "owner" && <span className="ml-1 text-slate-400">(owner contribution)</span>}
-                  {p.property && <span className="ml-1 text-slate-400">· {p.property}</span>}
-                </span>
-                <span className="w-24 text-right tabular-nums">{formatCurrencyCents(p.amount)}</span>
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${TONE[st.tone]}`}>{st.label}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </td>
-    </tr>
+    <div className="min-w-[20rem] flex-1">
+      <div className="mb-1 text-xs font-medium text-slate-600">
+        Cleared {formatCurrencyCents(t.cleared)} · Pending {formatCurrencyCents(t.pending)}
+      </div>
+      <ul aria-label={`Payments for ${name}`} className="space-y-1 text-xs text-slate-600">
+        {list.map((p) => {
+          const st = paymentStatus(p);
+          return (
+            <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              <span className="w-12 shrink-0 tabular-nums text-slate-500">{p.datePosted ? paymentDay(p.datePosted) : ""}</span>
+              <span className="min-w-[8rem] flex-1">
+                {p.payer ?? (p.kind === "owner" ? "Owner" : "Tenant")}
+                {p.kind === "owner" && <span className="ml-1 text-slate-400">(owner contribution)</span>}
+                {p.property && <span className="ml-1 text-slate-400">· {p.property}</span>}
+              </span>
+              <span className="w-24 text-right tabular-nums">{formatCurrencyCents(p.amount)}</span>
+              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${TONE[st.tone]}`}>{st.label}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

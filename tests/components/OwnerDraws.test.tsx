@@ -20,6 +20,8 @@ const rec = (r: Partial<DrawRecord> = {}): DrawRecord => ({
   approvedBy: null,
   paidAt: null,
   paidBy: null,
+  lockedAt: null,
+  lockedBy: null,
   snapshot: null,
   ...r,
 });
@@ -142,6 +144,24 @@ describe("OwnerDraws", () => {
     expect(screen.getByText(/Cleared \$1,500\.00 · Pending \$900\.00/)).toBeInTheDocument();
   });
 
+  it("shows payments and bills side by side when both are open", async () => {
+    const p: DrawPayment = {
+      id: "rvpay_1", kind: "rent", payer: "Jane Renter", property: "12 Oak Ave", propertyId: null, propertyName: null, amount: 1500, datePosted: "2026-11-01",
+      status: "cleared", clearDate: "2026-11-04", expectedClear: null, returnDate: null,
+    };
+    view({ payments: { "75": [p] } });
+    const grant = rowOf("Grant Holdings");
+    await userEvent.click(within(grant).getByRole("button", { name: "1 payment" }));
+    await userEvent.click(within(grant).getByRole("button", { name: "2 bills" }));
+    const payList = screen.getByRole("list", { name: "Payments for Grant Holdings" });
+    const billList = screen.getByRole("list", { name: "Bills for Grant Holdings" });
+    expect(payList.closest("tr")).toBe(billList.closest("tr")); // one row, two columns
+    // Either one alone still opens.
+    await userEvent.click(within(grant).getByRole("button", { name: "1 payment" }));
+    expect(screen.queryByRole("list", { name: "Payments for Grant Holdings" })).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Bills for Grant Holdings" })).toBeInTheDocument();
+  });
+
   it("the payments link is green when everything has cleared, red when anything hasn't", () => {
     const pay = (id: string, status: DrawPayment["status"]): DrawPayment => ({
       id,
@@ -237,6 +257,24 @@ describe("OwnerDraws", () => {
     expect(screen.getByRole("checkbox", { name: "Paid Grant Holdings" })).toBeChecked();
     // Paid rows lock their numbers.
     expect(screen.getByLabelText("Reserve for Grant Holdings")).toBeDisabled();
+  });
+
+  it("locks a row: freezes the figure, disables its inputs, and flips the badge", async () => {
+    const snapshot = { name: "Grant Holdings", owners: ["Ann Owner"], balance: 3000, reserve: 500, unpaid: 100, hold: false, bills: [] };
+    fetchMock.mockResolvedValueOnce(answer(rec({ lockedAt: "2026-11-05T14:00:00Z", lockedBy: "JR", snapshot })));
+    view();
+    const before = rowOf("Grant Holdings");
+    expect(within(before).getByText("Live")).toBeInTheDocument();
+    expect(within(before).getByLabelText("Reserve for Grant Holdings")).toBeEnabled();
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Lock Grant Holdings" }));
+    expect(sentBodies()[0]).toEqual({ month: "2026-11", portfolioId: "75", action: "lock", expectDue: 2400 });
+    expect(screen.getByRole("checkbox", { name: "Lock Grant Holdings" })).toBeChecked();
+    const after = rowOf("Grant Holdings");
+    expect(within(after).getByText("Locked")).toBeInTheDocument();
+    expect(within(after).getByText(/JR/)).toBeInTheDocument();
+    // A locked row's numbers can't be edited until it's unlocked.
+    expect(within(after).getByLabelText("Reserve for Grant Holdings")).toBeDisabled();
   });
 
   it("only the approver can tick Approve", () => {
