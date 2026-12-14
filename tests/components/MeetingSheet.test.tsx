@@ -196,6 +196,56 @@ describe("MeetingSheet — LeadSimple task button", () => {
     vi.unstubAllGlobals();
   });
 
+  it("a house with LS tasks still waiting shows them on the button until they're added in LeadSimple", async () => {
+    render(
+      <MeetingSheet
+        date="2026-11-23"
+        dateOptions={["2026-11-23"]}
+        rentals={[row({ id: "a", label: "1 A St" }), row({ id: "b", label: "2 B St" })]}
+        squatterWatch={[]}
+        removed={[]}
+        canCreateLsTask
+        lsPending={{ a: 2 }}
+      />
+    );
+    const a = screen.getByRole("button", { name: "LS task for 1 A St" });
+    expect(a).toHaveTextContent("✓ LS task (2)");
+    expect(a).toHaveAttribute("title", "2 LS tasks waiting to be added in LeadSimple");
+    expect(a.className).toMatch(/bg-amber/);
+    const b = screen.getByRole("button", { name: "LS task for 2 B St" });
+    expect(b).toHaveTextContent("+ LS task");
+    expect(b.className).not.toMatch(/bg-amber/);
+  });
+
+  it("adding a task marks the house right away", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? { ok: true, json: async () => ({ task: { id: 1 } }) }
+          : { ok: true, json: async () => ({ users: [{ id: "u1", name: "Ann" }] }) }
+      )
+    );
+    const user = userEvent.setup();
+    render(
+      <MeetingSheet
+        date="2026-11-23"
+        dateOptions={["2026-11-23"]}
+        rentals={[row({ id: "a", label: "1 A St", note: "Fix the gate" })]}
+        squatterWatch={[]}
+        removed={[]}
+        canCreateLsTask
+      />
+    );
+    await user.click(screen.getByRole("button", { name: "LS task for 1 A St" }));
+    const dialog = screen.getByRole("dialog");
+    await within(dialog).findByRole("option", { name: "Ann" });
+    await user.selectOptions(within(dialog).getByLabelText(/for/i), "u1");
+    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+    expect(await screen.findByText(/✓ LS task \(1\)/)).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
   it("no button without edit access", () => {
     render(<MeetingSheet date="2026-11-23" dateOptions={["2026-11-23"]} rentals={[row({ id: "a", label: "1 A St" })]} squatterWatch={[]} removed={[]} />);
     expect(screen.queryByRole("button", { name: /LS task/ })).not.toBeInTheDocument();
