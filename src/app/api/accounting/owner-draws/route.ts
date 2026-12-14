@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isFeatureEnabled } from "@/config/features";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { drawFigures, isMonthKey, monthKeyET, type DrawSnapshot } from "@/lib/owner-draws";
-import { getDrawRecord, setDrawOverride, setDrawStatus, type DrawField } from "@/lib/owner-draws-db";
+import { getDrawRecord, listDrawRecords, setDrawLock, setDrawOverride, setDrawStatus, type DrawField } from "@/lib/owner-draws-db";
 import { loadOwnerDrawData } from "@/lib/owner-draws-rentvine";
 import { apiGuard, getAccess } from "@/lib/access/access";
 
@@ -13,7 +13,12 @@ import { apiGuard, getAccess } from "@/lib/access/access";
 //              amount on the approver's screen — refused if Rentvine has moved.
 //   unapprove  approvers only
 //   paid / unpaid
+//   lock       freezes today's figures deliberately (no approve/pay needed), same
+//              expectDue guard. unlock drops the freeze (back to live).
 // Returns the saved record.
+// GET ?month= returns the month's saved records — the page polls this so one
+// person's lock/approve/paid shows on another's screen without a hard refresh.
+// It reads only app records (never the rate-limited Rentvine report).
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
@@ -65,11 +70,13 @@ export async function POST(req: NextRequest) {
         return bad("Enter an amount.");
       }
       if (current?.paidAt) return bad("This draw is marked paid — untick Paid before changing the numbers.", 409);
+      if (current?.lockedAt) return bad("This draw is locked — unlock it before changing the numbers.", 409);
       await setDrawOverride(month, portfolioId, field, value === null ? null : Math.round(value * 100) / 100, by);
       break;
     }
     case "approve":
-    case "paid": {
+    case "paid":
+    case "lock": {
       if (action === "approve" && !(await getAccess()).can("accounting.approve", "edit")) return bad("Only the approver can approve draws.", 403);
       let snapshot: DrawSnapshot | null = null;
       if (!current?.snapshot) {
@@ -77,7 +84,7 @@ export async function POST(req: NextRequest) {
         if (snap instanceof NextResponse) return snap;
         snapshot = snap;
       }
-      if (action === "approve" && typeof body.expectDue === "number") {
+      if ((action === "approve" || action === "lock") && typeof body.expectDue === "number") {
         const base = snapshot ?? current!.snapshot!;
         const due = drawFigures(base, {
           balance: current?.balanceOverride,
@@ -85,16 +92,19 @@ export async function POST(req: NextRequest) {
           unpaid: current?.unpaidOverride,
         }).due;
         if (Math.abs(due - body.expectDue) >= 0.005) {
-          return bad("Rentvine's numbers changed since you opened the page — refresh and check before approving.", 409);
+          return bad("Rentvine's numbers changed since you opened the page — refresh and check before locking.", 409);
         }
       }
-      await setDrawStatus(month, portfolioId, action === "approve" ? "approved" : "paid", true, by, snapshot);
+      if (action === "lock") await setDrawLock(month, portfolioId, true, by, snapshot);
+      else await setDrawStatus(month, portfolioId, action === "approve" ? "approved" : "paid", true, by, snapshot);
       break;
     }
     case "unapprove":
-    case "unpaid": {
+    case "unpaid":
+    case "unlock": {
       if (action === "unapprove" && !(await getAccess()).can("accounting.approve", "edit")) return bad("Only the approver can undo an approval.", 403);
-      await setDrawStatus(month, portfolioId, action === "unapprove" ? "approved" : "paid", false, by, null);
+      if (action === "unlock") await setDrawLock(month, portfolioId, false, by, null);
+      else await setDrawStatus(month, portfolioId, action === "unapprove" ? "approved" : "paid", false, by, null);
       break;
     }
     default:
@@ -102,4 +112,16 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json({ record: await getDrawRecord(month, portfolioId) });
+}
+
+// Poll: the month's saved records, for live collaboration (see header). Records
+// only — no Rentvine call — so it's cheap to hit every few seconds.
+export async function GET(req: NextRequest) {
+  const noAccess = await apiGuard(["accounting", "view"]);
+  if (noAccess) return noAccess;
+  if (!isFeatureEnabled("accounting")) return bad("Not found.", 404);
+  if (!(await getAccess()).can("accounting")) return bad("Not found.", 404);
+  const month = req.nextUrl.searchParams.get("month");
+  if (!isMonthKey(month)) return bad("Pick a month.");
+  return NextResponse.json({ records: await listDrawRecords(month) });
 }
