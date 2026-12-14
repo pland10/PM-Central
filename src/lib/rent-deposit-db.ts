@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ensurePlaidAnnotationColumns } from "@/lib/plaid-sync";
-import { RENT_CATEGORY } from "@/lib/rent-deposit";
+import { RENT_CATEGORY, depositNoticeKind, type DepositKind } from "@/lib/rent-deposit";
 
 // Storage for the Rent deposit notice (see ./rent-deposit.ts):
 //   - who gets the email: app_settings 'rent_deposit_recipients' (a list of
@@ -51,17 +51,20 @@ export async function saveRentDepositRecipients(list: string[], actor: string): 
   return list;
 }
 
-// Claim this transaction's one Rent notice: true only the first time it's
-// categorized Rent AND has a property (atomic, so two quick saves can't both
-// send). Not for split charges, whose lines carry the categories.
-export async function claimRentNotice(transactionId: string): Promise<boolean> {
+// Claim this transaction's one deposit notice: the first time it's categorized
+// Rent or Owner Contribution AND has a property (atomic, so two quick saves
+// can't both send). Returns which kind, or null. One notice per transaction,
+// whichever category triggered it. Not for split charges, whose lines carry
+// the categories.
+export async function claimRentNotice(transactionId: string): Promise<DepositKind | null> {
   await ensure();
-  const n = await prisma.$executeRaw(Prisma.sql`
+  const rows = await prisma.$queryRaw<{ category: string | null }[]>(Prisma.sql`
     UPDATE plaid_transactions SET rent_notice_at = now()
     WHERE transaction_id = ${transactionId}
       AND rent_notice_at IS NULL
-      AND lower(btrim(coalesce(category_override, ''))) = ${RENT_CATEGORY}
+      AND lower(btrim(coalesce(category_override, ''))) IN (${RENT_CATEGORY}, 'owner contribution', 'owner contributions')
       AND coalesce(property_external_id, '') <> ''
-      AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = plaid_transactions.transaction_id)`);
-  return n > 0;
+      AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = plaid_transactions.transaction_id)
+    RETURNING category_override AS category`);
+  return rows.length ? depositNoticeKind(rows[0].category) : null;
 }

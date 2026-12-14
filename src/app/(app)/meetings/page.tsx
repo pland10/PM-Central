@@ -6,6 +6,7 @@ import { getPropertyOrder, notesForDate, previousNotes, removedPropertyIds, woNe
 import { MeetingSheet, type MeetingRow } from "./MeetingSheet";
 import { MeetingTabs } from "./MeetingTabs";
 import { getAccess, getDataView, requireAccess } from "@/lib/access/access";
+import { pendingLsTaskCounts } from "@/lib/ls-task-queue-db";
 
 // Monday tactical meeting: walk every house (Rental Units, then Squatter Watch),
 // take a dated note on each. Date defaults to this week's Monday; ?date= picks a
@@ -92,6 +93,16 @@ export default async function MeetingsPage({
     </>
   );
 
+  const canCreateLsTask = (await getAccess()).can("meetings", "edit");
+  // Houses with LS tasks still waiting to be added in LeadSimple; the page
+  // still works (just unmarked) if this can't be read.
+  const lsPending = canCreateLsTask
+    ? await pendingLsTaskCounts().catch((e) => {
+        console.error("[meetings] LS task counts failed:", e instanceof Error ? e.message : e);
+        return {};
+      })
+    : {};
+
   return (
     <div className="mx-auto max-w-4xl">
       {/* key={date} remounts the sheet when the meeting date changes, so each
@@ -104,7 +115,8 @@ export default async function MeetingsPage({
         rentals={rentals}
         squatterWatch={squatterWatch}
         removed={removedRows}
-        canCreateLsTask={(await getAccess()).can("meetings", "edit")}
+        canCreateLsTask={canCreateLsTask}
+        lsPending={lsPending}
       />
     </div>
   );

@@ -47,7 +47,7 @@ export function LsTaskDialog({
   today: string;
   onClose: () => void;
   existing?: EditableTask; // edit this waiting task instead of adding one
-  onSaved?: () => void;
+  onSaved?: () => void; // after an edit, or a new task added to the list
 }) {
   const [users, setUsers] = useState<{ id: string; name: string }[] | null>(null);
   const [userId, setUserId] = useState(existing?.assigneeId ?? "");
@@ -110,8 +110,8 @@ export function LsTaskDialog({
       } catch {
         /* not remembered */
       }
+      onSaved?.();
       if (existing) {
-        onSaved?.();
         onClose();
         return;
       }
