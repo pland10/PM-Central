@@ -17,7 +17,8 @@ export default async function RentDepositEmailPage() {
         <p className="mt-1 text-sm text-slate-500">
           When a deposit on Accounting → Bank Transactions is categorized <strong>Rent</strong>, Reimb. is set to Yes.
           Once it also has a property, a note &ldquo;Rent was deposited for &lt;property&gt;&rdquo; is added to it and
-          emailed to the people ticked here, once per deposit.
+          emailed to the people ticked here, once per deposit. <strong>Owner Contribution</strong> deposits get the
+          same: &ldquo;Owner contribution was deposited for &lt;property&gt;&rdquo;, emailed to the same people.
         </p>
       </div>
       <RentDepositEmailEditor staff={staff} initial={recipients} />

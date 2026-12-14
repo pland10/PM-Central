@@ -20,7 +20,7 @@ const txn = { date: "2026-12-01", merchant: "Deposit", account: "Trust", amount:
 const added = { id: 9, body: "", authorName: "PM Central", authorEmail: "", createdAt: "2026-12-02T00:00:00Z", editedAt: null, emailedTo: null };
 
 beforeEach(() => {
-  vi.mocked(db.claimRentNotice).mockResolvedValue(true);
+  vi.mocked(db.claimRentNotice).mockResolvedValue("rent");
   vi.mocked(db.getRentDepositRecipients).mockResolvedValue(["jr@pmi.com", "pam@pmi.com"]);
   vi.mocked(notes.transactionForNote).mockResolvedValue(txn);
   vi.mocked(notes.addTransactionNote).mockImplementation(async (n) => ({ ...added, body: n.body }));
@@ -47,7 +47,7 @@ describe("sendRentNotice", () => {
   });
 
   it("does nothing once already sent, or before the row is Rent with a property", async () => {
-    vi.mocked(db.claimRentNotice).mockResolvedValue(false);
+    vi.mocked(db.claimRentNotice).mockResolvedValue(null);
     expect(await sendRentNotice("t1", "https://x", null)).toBeNull();
     expect(notes.addTransactionNote).not.toHaveBeenCalled();
     expect(sendEmail).not.toHaveBeenCalled();
@@ -65,5 +65,14 @@ describe("sendRentNotice", () => {
     const note = await sendRentNotice("t1", "https://x", null);
     expect(note?.emailedTo).toBeNull();
     expect(notes.markTransactionNoteEmailed).not.toHaveBeenCalled();
+  });
+
+  it("sends the same kind of note and email for an Owner Contribution", async () => {
+    vi.mocked(db.claimRentNotice).mockResolvedValue("owner");
+    const note = await sendRentNotice("t1", "https://pmilighthouse.app", { email: "paul@pmi.com" });
+    expect(note?.body).toBe("Owner contribution was deposited for 1 Main St · Huntington ($2,500.00 on Dec 1).");
+    const mail = vi.mocked(sendEmail).mock.calls[0][0];
+    expect(mail.to).toEqual(["jr@pmi.com", "pam@pmi.com"]);
+    expect(mail.subject).toBe("Owner contribution deposited · 1 Main St · Huntington · $2,500.00");
   });
 });
