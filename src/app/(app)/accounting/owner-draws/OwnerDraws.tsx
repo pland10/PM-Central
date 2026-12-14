@@ -409,28 +409,24 @@ export function OwnerDraws({
                     </td>
                   </tr>
                   {((openPay[r.portfolioId] && payments?.[r.portfolioId]) || open[r.portfolioId]) && (
+                    // Payments under Owner → Reserve, bills under Unpaid bills, side by side.
                     <tr className="bg-slate-50">
-                      <td />
-                      <td colSpan={8} className="px-3 py-2">
-                        {/* Payments and bills side by side when both are open. */}
-                        <div className="flex flex-wrap items-start gap-x-10 gap-y-3">
-                          {openPay[r.portfolioId] && payments?.[r.portfolioId] && (
-                            <PaymentsList name={r.name} list={payments[r.portfolioId]} />
-                          )}
-                          {open[r.portfolioId] && (
-                            <div className="min-w-[16rem]">
-                              <div className="mb-1 text-xs font-medium text-slate-600">Bills</div>
-                              <ul aria-label={`Bills for ${r.name}`} className="space-y-0.5 text-xs text-slate-600">
-                                {r.bills.map((b, i) => (
-                                  <li key={`${b.billId}-${i}`} className="flex w-80 max-w-full justify-between gap-4">
-                                    <span>{b.description}</span>
-                                    <span className="tabular-nums">{formatCurrencyCents(b.amount)}</span>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                        </div>
+                      <td colSpan={3} className="px-3 py-2 align-top">
+                        {openPay[r.portfolioId] && payments?.[r.portfolioId] && (
+                          <PaymentsList name={r.name} list={payments[r.portfolioId]} />
+                        )}
+                      </td>
+                      <td colSpan={6} className="px-3 py-2 align-top">
+                        {open[r.portfolioId] && (
+                          <ul aria-label={`Bills for ${r.name}`} className="space-y-0.5 text-xs text-slate-600">
+                            {r.bills.map((b, i) => (
+                              <li key={`${b.billId}-${i}`} className="flex w-80 max-w-full justify-between gap-4">
+                                <span>{b.description}</span>
+                                <span className="tabular-nums">{formatCurrencyCents(b.amount)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </td>
                     </tr>
                   )}
@@ -534,7 +530,7 @@ const TONE = {
 function PaymentsList({ name, list }: { name: string; list: DrawPayment[] }) {
   const t = paymentTotals(list);
   return (
-    <div className="min-w-[20rem] flex-1">
+    <div>
       <div className="mb-1 text-xs font-medium text-slate-600">
         Cleared {formatCurrencyCents(t.cleared)} · Pending {formatCurrencyCents(t.pending)}
       </div>
@@ -547,7 +543,6 @@ function PaymentsList({ name, list }: { name: string; list: DrawPayment[] }) {
               <span className="min-w-[8rem] flex-1">
                 {p.payer ?? (p.kind === "owner" ? "Owner" : "Tenant")}
                 {p.kind === "owner" && <span className="ml-1 text-slate-400">(owner contribution)</span>}
-                {p.property && <span className="ml-1 text-slate-400">· {p.property}</span>}
               </span>
               <span className="w-24 text-right tabular-nums">{formatCurrencyCents(p.amount)}</span>
               <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${TONE[st.tone]}`}>{st.label}</span>
