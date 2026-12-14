@@ -52,7 +52,17 @@ const BALANCE_COLUMNS = [
   "accountsPayableBalance",
   "distributableAmount",
 ];
-const PAYABLE_COLUMNS = ["portfolioID", "billID", "description", "chargeAccountID", "amountUnpaid", "dateDue", "isVoided"];
+const PAYABLE_COLUMNS = [
+  "portfolioID",
+  "billID",
+  "description",
+  "chargeAccountID",
+  "amountUnpaid",
+  "dateDue",
+  "isVoided",
+  "propertyID", // which unit, for the per-unit breakdown
+  "propertyName",
+];
 
 function baseUrl(): string {
   const explicit = (process.env.RENTVINE_BASE_URL || "").trim().replace(/\/$/, "");

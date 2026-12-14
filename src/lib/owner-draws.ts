@@ -19,7 +19,14 @@
 
 export type ReportRow = { rowTypeID?: number; data?: Record<string, unknown> };
 
-export type DrawBill = { billId: string; description: string; amount: number; dateDue: string };
+export type DrawBill = {
+  billId: string;
+  description: string;
+  amount: number;
+  dateDue: string;
+  propertyId?: string | null; // Rentvine property (unit) the bill is on
+  unit?: string | null; // its Rentvine name, e.g. "Main"
+};
 
 export type DrawPortfolio = {
   portfolioId: string;
@@ -158,6 +165,8 @@ export function parsePayables(rows: ReportRow[]): Map<string, DrawBill[]> {
       description: str(d.description) || str(d.chargeAccountName) || "Bill",
       amount,
       dateDue: str(d.dateDue).slice(0, 10),
+      propertyId: str(d.propertyID) || undefined,
+      unit: str(d.propertyName) || undefined,
     });
     out.set(id, list);
   }
