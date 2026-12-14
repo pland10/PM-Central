@@ -8,6 +8,7 @@ import type { NoteSummary } from "@/lib/work-order-notes-db";
 import { NotesCell } from "@/app/(app)/work-orders/NotesCell";
 import { NotesPanel } from "@/components/NotesPanel";
 import { notClearedCount, paymentDay, paymentStatus, paymentTotals, type DrawPayment } from "@/lib/owner-draw-payments";
+import { unitBreakdown, type DrawUnit } from "@/lib/owner-draw-units";
 
 // Accounting → Owner Draws table (replaces the monthly Owner Draws sheet).
 // Balance / Reserve / Unpaid bills come from Rentvine and can be edited for the
@@ -39,6 +40,7 @@ export function OwnerDraws({
   rentvineAccount,
   noteSummaries = {},
   payments,
+  units = {},
 }: {
   month: string;
   months: string[];
@@ -50,6 +52,8 @@ export function OwnerDraws({
   // Payments received this month per owner, cleared or pending. Absent = the
   // viewer can't see tenant payments (no link at all).
   payments?: Record<string, DrawPayment[]>;
+  // Each owner's Rentvine properties; owners with 2+ get a per-unit breakdown.
+  units?: Record<string, DrawUnit[]>;
 }) {
   const router = useRouter();
   const [rows, setRows] = useState(initialRows);
@@ -290,6 +294,11 @@ export function OwnerDraws({
                           {r.locked ? "Locked" : "Live"}
                         </span>
                       )}
+                      <UnitList
+                        name={r.name}
+                        lines={unitBreakdown({ units: units[r.portfolioId] ?? [], payments: payments?.[r.portfolioId] ?? [], bills: r.bills })}
+                        showReceived={!!payments}
+                      />
                     </td>
                     {(["balance", "reserve", "unpaid"] as Field[]).map((f) => (
                       <td key={f} className="px-3 py-2 text-right align-top">
@@ -524,6 +533,30 @@ const TONE = {
   red: "bg-red-100 text-red-700",
   slate: "bg-slate-100 text-slate-600",
 } as const;
+
+// An owner with two or more units (e.g. a Main house and a Cottage): what each
+// unit brought in and owes this month. Rentvine still pays the owner one
+// distribution for all of them.
+function UnitList({ name, lines, showReceived }: { name: string; lines: ReturnType<typeof unitBreakdown>; showReceived: boolean }) {
+  if (lines.length === 0) return null;
+  return (
+    <ul aria-label={`By unit for ${name}`} className="mt-1 space-y-0.5 border-l-2 border-slate-200 pl-2 text-xs text-slate-600">
+      {lines.map((l) => (
+        <li key={l.key || "other"}>
+          <span className="font-medium text-slate-700">{l.label}</span>:{" "}
+          {showReceived && (
+            <>
+              received {formatCurrencyCents(l.received)}
+              {l.pending > 0 && <span className="text-amber-700"> (+{formatCurrencyCents(l.pending)} pending)</span>}
+              {" · "}
+            </>
+          )}
+          bills {formatCurrencyCents(l.bills)}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 // The payments behind a "N payments" link: when, who, which property, how
 // much, and whether it has cleared.

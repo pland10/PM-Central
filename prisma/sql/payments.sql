@@ -35,3 +35,8 @@ CREATE INDEX IF NOT EXISTS payments_posted_idx     ON payments(date_posted);
 -- "Lease Payment Return" transaction. settlement_sync.py and the dashboard
 -- loader (src/lib/payments-dashboard.ts) both add it if missing.
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS return_date DATE;
+-- Dec 2026: which Rentvine property (unit) each payment was for, and its name
+-- ("Main", "Cottage") — two units can share an address. Owner Draws per-unit
+-- breakdown. settlement_sync.py also adds these before writing.
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS property_id TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS property_name TEXT;

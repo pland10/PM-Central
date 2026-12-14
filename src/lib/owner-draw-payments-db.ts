@@ -16,6 +16,9 @@ export async function loadDrawPayments(
   try {
     const rows = await prisma.$queryRaw<PaymentDbRow[]>(Prisma.sql`
       SELECT source_id, portfolio_id::text AS portfolio_id, status, amount::float8 AS amount, tenant, property_address,
+             -- Read through to_jsonb so this works before the sync adds the columns (null until then).
+             to_jsonb(payments) ->> 'property_id' AS property_id,
+             to_jsonb(payments) ->> 'property_name' AS property_name,
              to_char(date_posted, 'YYYY-MM-DD') AS date_posted,
              to_char(clear_date, 'YYYY-MM-DD') AS clear_date,
              to_char(expected_clear, 'YYYY-MM-DD') AS expected_clear,
