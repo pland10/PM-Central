@@ -92,6 +92,65 @@ before picking these up.
   Draws spreadsheet, only if still useful. User: "that should be the last
   thing we work on."
 
+## Owner Draws: deliberate month lock-in (Jan 2027)
+Settles the "draw process" the Owner Draws follow-ups above are waiting on.
+
+**Problem.** Today the only thing that freezes a row's figures is ticking
+**Approve** or **Paid** — freezing is a side effect of those steps
+(`frozen = snapshot && (approvedAt || paidAt)` in `src/lib/owner-draws.ts`). So
+mid-month the page is a *mix*: actioned rows hold their draw-day number while the
+rest stay live and drift as rent, bills and payouts move in Rentvine. The live
+balance also drops to the reserve the moment an owner is paid, so an actioned row
+legitimately reads far above Rentvine's current balance — which looks like a bug
+but isn't. (Dec 2026 stopgap: unticked Approved/Paid so those rows went back to
+live and matched Rentvine; the proper fix is below.)
+
+**Goal.** Make locking an explicit, deliberate step, separate from approving and
+paying, so a month's figures are captured once and never drift.
+
+**Design.**
+1. **Explicit "Lock the month" action** — one top-level button that snapshots
+   every portfolio's balance / reserve / unpaid *as of that instant* into the
+   month's records. Before locking the page is live; after, it shows the locked
+   figures. Mirrors the real process: decide the numbers on draw day, and they
+   shouldn't move afterward.
+2. **Decouple three states: Locked → Approved → Paid.** Locked = the dollar
+   figure is frozen; Approved = reviewed/authorized; Paid = money sent. Each is
+   independent, so you can lock the whole batch on draw day, then approve/pay
+   over the following days with figures standing still. (Today Approve/Paid *is*
+   the lock — that conflation is the root of the confusion.)
+3. **Show Live vs Locked plainly, with both numbers.** Per-row badge — *Live
+   (from Rentvine)* or *Locked <date> by <user>* — and for locked rows show
+   Rentvine's current balance beside the locked one (e.g. "Locked $4,711 ·
+   Rentvine now $500 (owner paid)"), so a gap is never mistaken for a bug.
+4. **Re-lock until Paid.** If you lock early and more rent lands, a *Re-lock*
+   re-snapshots the row. Once Paid, it's final and read-only.
+5. **Past months stay read-only snapshots** — mostly there already; fold in the
+   "past months hide unapproved rows" follow-up above.
+
+**Data model.** Reuse the existing `DrawRecord` snapshot
+(`src/lib/owner-draws.ts`, `owner-draws-db.ts`); add `lockedAt` / `lockedBy`
+distinct from `approvedAt` / `paidAt`, and compute `frozen` from `lockedAt`
+instead of approve/paid. The save route
+(`src/app/api/accounting/owner-draws/route.ts`) gains `lock` / `unlock` /
+`relock` actions alongside the current approve/unapprove/paid/unpaid.
+
+**UI** (`src/app/(app)/accounting/owner-draws/OwnerDraws.tsx`): a top-level
+Lock/Unlock-month control with an as-of line; a per-row Live/Locked badge with
+the current-vs-locked figures; a Lock column separate from Approved/Paid.
+
+**Open questions (settle before building).**
+- **Batch vs per-owner.** Is the draw run as one batch (favours a single
+  top-level lock) or owner-by-owner (favours a per-row lock)?
+- **Is Approve used at all?** If only Paid is used in practice, simplify to
+  **Lock → Paid** and drop Approve.
+- **Auto-lock?** Could the lock fire automatically (e.g. on the draw date), or
+  stay always-manual.
+
+**TDD** (`tdd` skill): a locked row holds its figure while live Rentvine
+changes; unlock/re-lock re-pulls; Paid makes it final; and the current
+approve/paid snapshot path still works for in-flight data.
+
 ## Attribute rent payments into Rentvine from the Accounting tab
 On Accounting → Bank Transactions, when an **incoming deposit** is a rent
 payment, let the user attribute it to a lease/tenant and record it in Rentvine
