@@ -109,11 +109,11 @@ live and matched Rentvine; the proper fix is below.)
 paying, so a month's figures are captured once and never drift.
 
 **Design.**
-1. **Explicit "Lock the month" action** — one top-level button that snapshots
-   every portfolio's balance / reserve / unpaid *as of that instant* into the
-   month's records. Before locking the page is live; after, it shows the locked
-   figures. Mirrors the real process: decide the numbers on draw day, and they
-   shouldn't move afterward.
+1. **Lock a row when you draw it (per-row, primary).** Owners pay throughout the
+   month, so draws happen one at a time — each row gets a **Lock** that snapshots
+   that portfolio's balance / reserve / unpaid *as of that instant*. An optional
+   **Lock all shown** handles several ready at once. Before locking a row is
+   live; after, it holds the locked figures and no longer drifts.
 2. **Decouple three states: Locked → Approved → Paid.** Locked = the dollar
    figure is frozen; Approved = reviewed/authorized; Paid = money sent. Each is
    independent, so you can lock the whole batch on draw day, then approve/pay
@@ -128,22 +128,52 @@ paying, so a month's figures are captured once and never drift.
 5. **Past months stay read-only snapshots** — mostly there already; fold in the
    "past months hide unapproved rows" follow-up above.
 
+**Forgot to lock? Reconcile from Rentvine (the safety net).** Every draw goes
+through Rentvine (never outside), so each payout writes an immutable
+owner-distribution transaction = the exact amount paid. The true draw figure is
+therefore never lost, even if the row was never locked before the money went out
+— by which point the live balance has already fallen to the reserve, so locking
+*then* would wrongly capture the post-payout number. So recovery never trusts the
+live balance; it reads Rentvine:
+- A row paid in Rentvine with no lock here is flagged **"Paid in Rentvine — not
+  locked"**, with a one-click **Reconcile** that back-fills the locked figure
+  from the distribution: locked balance = current operating balance + payout
+  amount. Source: the `owner-payments` report (the same one the "Paid ticks
+  itself from Rentvine" follow-up above uses).
+- Ticking **Paid** on an unlocked row warns and offers to lock then; if a payout
+  already posted (balance dropped / a distribution exists), it **reconstructs**
+  from Rentvine instead of snapshotting the now-too-low live number.
+
+**Shared workflow — no manual refresh.** Two people work the page (one approves,
+another pays), and today a change by one isn't seen by the other until a hard
+refresh. Fix: poll the **saved records only** (`owner_draw` lock/approve/paid/
+notes/overrides) every ~15s and on window focus, and merge them client-side with
+the existing `applyRecord` so ticks appear on the other screen on their own.
+Critical: poll the DB records, **not Rentvine** — the balance/reserve/unpaid come
+from the rate-limited, 5-min-cached Portfolio Balances report
+(`src/lib/owner-draws-rentvine.ts`), so a records-only poll is cheap and never
+risks a 429. The live figures keep their own cadence / the Refresh button.
+
 **Data model.** Reuse the existing `DrawRecord` snapshot
 (`src/lib/owner-draws.ts`, `owner-draws-db.ts`); add `lockedAt` / `lockedBy`
 distinct from `approvedAt` / `paidAt`, and compute `frozen` from `lockedAt`
 instead of approve/paid. The save route
 (`src/app/api/accounting/owner-draws/route.ts`) gains `lock` / `unlock` /
-`relock` actions alongside the current approve/unapprove/paid/unpaid.
+`relock` / `reconcile` actions alongside the current approve/unapprove/paid/unpaid.
 
 **UI** (`src/app/(app)/accounting/owner-draws/OwnerDraws.tsx`): a top-level
 Lock/Unlock-month control with an as-of line; a per-row Live/Locked badge with
 the current-vs-locked figures; a Lock column separate from Approved/Paid.
 
+**Decided (Dec 2026).**
+- **Per-owner lock is the primary model** — owners pay all month, so draws are
+  locked one at a time (with an optional "lock all shown").
+- **All draws go through Rentvine, never outside**, so the owner-distribution
+  transaction is always present as the reconcile backstop for a forgotten lock.
+- **Approve is used** — keep the three states (Lock → Approved → Paid); one
+  person approves, another pays, so the records-only poll above matters.
+
 **Open questions (settle before building).**
-- **Batch vs per-owner.** Is the draw run as one batch (favours a single
-  top-level lock) or owner-by-owner (favours a per-row lock)?
-- **Is Approve used at all?** If only Paid is used in practice, simplify to
-  **Lock → Paid** and drop Approve.
 - **Auto-lock?** Could the lock fire automatically (e.g. on the draw date), or
   stay always-manual.
 
