@@ -8,8 +8,10 @@ vi.mock("@/config/features", () => ({ isFeatureEnabled: () => true }));
 vi.mock("@/lib/auth/supabase-server", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/owner-draws-db", () => ({
   getDrawRecord: vi.fn(),
+  listDrawRecords: vi.fn(async () => []),
   setDrawOverride: vi.fn(async () => {}),
   setDrawStatus: vi.fn(async () => {}),
+  setDrawLock: vi.fn(async () => {}),
 }));
 vi.mock("@/lib/owner-draws-rentvine", () => ({ loadOwnerDrawData: vi.fn() }));
 
@@ -17,7 +19,7 @@ import { getCurrentUser } from "@/lib/auth/supabase-server";
 import * as db from "@/lib/owner-draws-db";
 import { loadOwnerDrawData } from "@/lib/owner-draws-rentvine";
 import { monthKeyET, type DrawRecord } from "@/lib/owner-draws";
-import { POST } from "@/app/api/accounting/owner-draws/route";
+import { GET, POST } from "@/app/api/accounting/owner-draws/route";
 
 const MONTH = monthKeyET();
 const post = (body: unknown) =>
@@ -39,6 +41,8 @@ const rec = (r: Partial<DrawRecord> = {}): DrawRecord => ({
   approvedBy: null,
   paidAt: null,
   paidBy: null,
+  lockedAt: null,
+  lockedBy: null,
   snapshot: null,
   ...r,
 });
@@ -180,6 +184,54 @@ describe("POST /api/accounting/owner-draws", () => {
     expect(db.setDrawStatus).toHaveBeenCalledWith(MONTH, "75", "approved", false, "Boss", null);
     await post({ month: MONTH, portfolioId: "75", action: "unpaid" });
     expect(db.setDrawStatus).toHaveBeenLastCalledWith(MONTH, "75", "paid", false, "Boss", null);
+  });
+
+  it("locks a row: freezes today's figures, no approver needed", async () => {
+    asCoordinator();
+    const res = await post({ month: MONTH, portfolioId: "75", action: "lock", expectDue: 2400 });
+    expect(res.status).toBe(200);
+    expect(loadOwnerDrawData).toHaveBeenCalledWith("75", { fresh: true });
+    expect(db.setDrawLock).toHaveBeenCalledWith(
+      MONTH,
+      "75",
+      true,
+      "JR",
+      expect.objectContaining({ balance: 3000, reserve: 500, unpaid: 100 })
+    );
+  });
+
+  it("refuses to lock when Rentvine moved since the page loaded", async () => {
+    const res = await post({ month: MONTH, portfolioId: "75", action: "lock", expectDue: 1999 });
+    expect(res.status).toBe(409);
+    expect(db.setDrawLock).not.toHaveBeenCalled();
+  });
+
+  it("locking an already-frozen row doesn't call Rentvine", async () => {
+    const snapshot = { name: "Grant", owners: [], balance: 1, reserve: 0, unpaid: 0, hold: false, bills: [] };
+    vi.mocked(db.getDrawRecord).mockResolvedValue(rec({ approvedAt: "x", snapshot }));
+    await post({ month: MONTH, portfolioId: "75", action: "lock" });
+    expect(loadOwnerDrawData).not.toHaveBeenCalled();
+    expect(db.setDrawLock).toHaveBeenCalledWith(MONTH, "75", true, "Boss", null);
+  });
+
+  it("unlocks a row", async () => {
+    await post({ month: MONTH, portfolioId: "75", action: "unlock" });
+    expect(db.setDrawLock).toHaveBeenCalledWith(MONTH, "75", false, "Boss", null);
+  });
+
+  it("won't change the numbers on a locked row", async () => {
+    vi.mocked(db.getDrawRecord).mockResolvedValue(rec({ lockedAt: "2026-11-05T00:00:00Z" }));
+    const res = await post({ month: MONTH, portfolioId: "75", action: "set", field: "reserve", value: 250 });
+    expect(res.status).toBe(409);
+    expect(db.setDrawOverride).not.toHaveBeenCalled();
+  });
+
+  it("GET returns the month's saved records for the live poll", async () => {
+    vi.mocked(db.listDrawRecords).mockResolvedValue([rec({ lockedAt: "2026-11-05T00:00:00Z", lockedBy: "Boss" })]);
+    const res = await GET(new NextRequest(`https://pmilighthouse.app/api/accounting/owner-draws?month=${MONTH}`));
+    expect(res.status).toBe(200);
+    expect((await res.json()).records).toHaveLength(1);
+    expect(db.listDrawRecords).toHaveBeenCalledWith(MONTH);
   });
 
   it("is hidden from people without Accounting", async () => {

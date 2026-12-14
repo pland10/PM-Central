@@ -148,6 +148,8 @@ const rec = (r: Partial<DrawRecord>): DrawRecord => ({
   approvedBy: null,
   paidAt: null,
   paidBy: null,
+  lockedAt: null,
+  lockedBy: null,
   snapshot: null,
   ...r,
 });
@@ -197,6 +199,21 @@ describe("buildDrawRows", () => {
     expect(g.bills).toEqual([]);
   });
 
+  it("a locked row (not approved or paid) shows the frozen snapshot", () => {
+    const snapshot = { name: "Grant", owners: ["Ann"], balance: 4200, reserve: 500, unpaid: 0, hold: false, bills: [] };
+    const rows = buildDrawRows({
+      live,
+      bills,
+      records: [rec({ lockedAt: "2026-12-03T14:00:00Z", lockedBy: "JR", snapshot })],
+      previous: [],
+    });
+    const g = rows.find((r) => r.portfolioId === "75")!;
+    expect(g.locked).toBe(true);
+    expect(g.frozen).toBe(true);
+    expect(g.figures.balance).toBe(4200);
+    expect(g.figures.due).toBe(3700);
+  });
+
   it("a past month (no live data) lists only saved rows", () => {
     const snapshot = { name: "Grant", owners: [], balance: 4000, reserve: 500, unpaid: 300, hold: false, bills: [] };
     const rows = buildDrawRows({ live: null, bills: new Map(), records: [rec({ paidAt: "x", snapshot }), rec({ portfolioId: "9", note: "n" })], previous: [] });
@@ -244,5 +261,14 @@ describe("applyRecord", () => {
     expect(row.approvedBy).toBe("Boss");
     expect(row.figures.due).toBe(2500);
     expect(row.rentvine.balance).toBe(3100);
+  });
+
+  it("a lock brings the frozen figures and marks the row locked", () => {
+    const snapshot = { name: "Grant", owners: ["Ann"], balance: 4200, reserve: 500, unpaid: 0, hold: false, bills: [] };
+    const row = applyRecord(base(), rec({ lockedAt: "2026-12-03T14:00:00Z", lockedBy: "JR", snapshot }));
+    expect(row.locked).toBe(true);
+    expect(row.frozen).toBe(true);
+    expect(row.figures.due).toBe(3700);
+    expect(row.lockedBy).toBe("JR");
   });
 });

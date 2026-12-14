@@ -22,6 +22,11 @@ CREATE TABLE IF NOT EXISTS owner_draws (
   PRIMARY KEY (month, portfolio_id)
 );
 
+-- Deliberate per-row lock (Jan 2027 flow): freeze a row's figures without
+-- approving or paying. Snapshot is kept while locked (owner-draws-db.ts).
+ALTER TABLE owner_draws ADD COLUMN IF NOT EXISTS locked_at TIMESTAMPTZ;
+ALTER TABLE owner_draws ADD COLUMN IF NOT EXISTS locked_by TEXT;
+
 -- Notes thread per owner (portfolio), across months; each note keeps the month
 -- it was written for. Also created on first use by src/lib/owner-draw-notes-db.ts.
 CREATE TABLE IF NOT EXISTS owner_draw_notes (
