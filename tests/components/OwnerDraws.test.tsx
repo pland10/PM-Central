@@ -113,6 +113,8 @@ describe("OwnerDraws", () => {
       kind: "rent",
       payer: "Jane Renter",
       property: "12 Oak Ave",
+      propertyId: null,
+      propertyName: null,
       amount: 1500,
       datePosted: "2026-11-01",
       status: "cleared",
@@ -146,6 +148,8 @@ describe("OwnerDraws", () => {
       kind: "rent",
       payer: "Jane Renter",
       property: "12 Oak Ave",
+      propertyId: null,
+      propertyName: null,
       amount: 100,
       datePosted: "2026-11-01",
       status,
@@ -160,6 +164,55 @@ describe("OwnerDraws", () => {
     const red = within(rowOf("Able Trust")).getByRole("button", { name: "3 payments" });
     expect(red).toHaveAttribute("title", "2 not cleared yet");
     expect(red.className).toMatch(/text-red/);
+  });
+
+  it("an owner with two units gets a per-unit breakdown under their name", () => {
+    const pay = (o: Partial<DrawPayment>): DrawPayment => ({
+      id: "rvpay_1",
+      kind: "rent",
+      payer: null,
+      property: "164 W 19th St",
+      propertyId: null,
+      propertyName: null,
+      amount: 0,
+      datePosted: "2026-11-01",
+      status: "cleared",
+      clearDate: null,
+      expectedClear: null,
+      returnDate: null,
+      ...o,
+    });
+    view({
+      units: {
+        "75": [
+          { id: "84", street: "164 W 19th St" },
+          { id: "83", street: "164 W 19th St" },
+        ],
+        "9": [{ id: "12", street: "1 Blue Sky Ct" }],
+      },
+      payments: {
+        "75": [
+          pay({ id: "a", propertyId: "84", propertyName: "Main", amount: 3000 }),
+          pay({ id: "b", propertyId: "83", propertyName: "Cottage", amount: 1800, status: "pending" }),
+        ],
+      },
+    });
+    const list = within(rowOf("Grant Holdings")).getByRole("list", { name: "By unit for Grant Holdings" });
+    const items = within(list).getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toEqual([
+      "Main: received $3,000.00 · bills $0.00",
+      "Cottage: received $0.00 (+$1,800.00 pending) · bills $0.00",
+      // These fixture bills carry no property, so they can't be put on a unit.
+      "Not tied to a unit: received $0.00 · bills $100.00",
+    ]);
+    // One property: no breakdown.
+    expect(within(rowOf("Able Trust")).queryByRole("list", { name: /By unit/ })).not.toBeInTheDocument();
+  });
+
+  it("the per-unit breakdown leaves out received money for people who can't see tenant payments", () => {
+    view({ units: { "75": [{ id: "84", street: "Main St" }, { id: "83", street: "Back St" }] } });
+    const list = within(rowOf("Grant Holdings")).getByRole("list", { name: "By unit for Grant Holdings" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Main St: bills $0.00", "Back St: bills $0.00", "Not tied to a unit: bills $100.00"]);
   });
 
   it("no payments link without access to tenant payments", () => {

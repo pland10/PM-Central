@@ -75,6 +75,11 @@ describe("parsePortfolioBalances", () => {
 });
 
 describe("parsePayables", () => {
+  it("keeps which property (unit) each bill is on", () => {
+    const m = parsePayables([row({ portfolioID: "74", billID: "3175", propertyID: 84, propertyName: "Main", amountUnpaid: "825" })]);
+    expect(m.get("74")![0]).toMatchObject({ propertyId: "84", unit: "Main" });
+  });
+
   it("groups unpaid bill lines by portfolio, newest due first; skips voided lines", () => {
     const m = parsePayables([
       row({ portfolioID: "75", billID: "3000", description: "School notice", amountUnpaid: "$25.00", dateDue: "2026-11-14" }),

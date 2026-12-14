@@ -9,6 +9,7 @@ import { LiveStatus } from "./LiveStatus";
 import { OwnerDraws } from "./OwnerDraws";
 import { requireAccess, getAccess, getDataView } from "@/lib/access/access";
 import { loadDrawPayments } from "@/lib/owner-draw-payments-db";
+import { loadDrawUnits } from "@/lib/owner-draw-units-db";
 
 // Accounting → Owner Draws: the monthly owner payout sheet. Balance, reserve
 // and unpaid bills come live from Rentvine for the current month (editable per
@@ -29,7 +30,7 @@ export default async function OwnerDrawsPage({ searchParams }: { searchParams: P
   // Payments received per owner (tenant money: only for people who may see it).
   const dataView = await getDataView();
 
-  const [live, records, previous, savedMonths, noteSummaries, payments] = await Promise.all([
+  const [live, records, previous, savedMonths, noteSummaries, payments, units] = await Promise.all([
     isCurrent ? loadOwnerDrawData(undefined, { fresh: params.refresh === "1" }) : Promise.resolve(null),
     listDrawRecords(month),
     listDrawRecords(prevMonthKey(month)),
@@ -38,6 +39,7 @@ export default async function OwnerDrawsPage({ searchParams }: { searchParams: P
     dataView.tenantMoney
       ? loadDrawPayments(month, { includeOlderPending: isCurrent, tenantNames: dataView.tenantNames })
       : Promise.resolve(undefined),
+    loadDrawUnits(),
   ]);
 
   const rows = buildDrawRows({
@@ -72,6 +74,7 @@ export default async function OwnerDrawsPage({ searchParams }: { searchParams: P
         rentvineAccount={rentvineAccount}
         noteSummaries={noteSummaries}
         payments={payments}
+        units={units}
       />
     </div>
   );

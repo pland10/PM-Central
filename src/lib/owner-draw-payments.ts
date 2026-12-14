@@ -11,6 +11,8 @@ export type DrawPayment = {
   kind: "rent" | "owner";
   payer: string | null; // tenant (blank without tenant-name access) or the owner
   property: string | null;
+  propertyId: string | null; // Rentvine property (unit); two can share an address
+  propertyName: string | null; // its Rentvine name, e.g. "Main"
   amount: number;
   datePosted: string | null; // YYYY-MM-DD
   status: PaymentStatus | string;
@@ -26,6 +28,8 @@ export type PaymentDbRow = {
   amount: number | string;
   tenant: string | null;
   property_address: string | null;
+  property_id?: string | null;
+  property_name?: string | null;
   date_posted: string | null;
   clear_date: string | null;
   expected_clear: string | null;
@@ -44,6 +48,8 @@ export function groupDrawPayments(rows: PaymentDbRow[], view: { tenantNames: boo
       kind,
       payer: kind === "rent" && !view.tenantNames ? null : r.tenant || null,
       property: r.property_address || null,
+      propertyId: r.property_id || null,
+      propertyName: r.property_name || null,
       amount: Math.round(Number(r.amount) * 100) / 100 || 0,
       datePosted: r.date_posted,
       status: r.status,
