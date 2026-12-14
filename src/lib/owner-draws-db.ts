@@ -19,11 +19,15 @@ const DDL = [
      approved_by      TEXT,
      paid_at          TIMESTAMPTZ,
      paid_by          TEXT,
+     locked_at        TIMESTAMPTZ,
+     locked_by        TEXT,
      snapshot         JSONB,
      updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
      updated_by       TEXT,
      PRIMARY KEY (month, portfolio_id)
    )`,
+  `ALTER TABLE owner_draws ADD COLUMN IF NOT EXISTS locked_at TIMESTAMPTZ`,
+  `ALTER TABLE owner_draws ADD COLUMN IF NOT EXISTS locked_by TEXT`,
 ];
 
 let tables: Promise<void> | null = null;
@@ -49,6 +53,8 @@ type Row = {
   approved_by: string | null;
   paid_at: Date | null;
   paid_by: string | null;
+  locked_at: Date | null;
+  locked_by: string | null;
   snapshot: unknown;
 };
 
@@ -66,12 +72,14 @@ function toRecord(r: Row): DrawRecord {
     approvedBy: r.approved_by,
     paidAt: iso(r.paid_at),
     paidBy: r.paid_by,
+    lockedAt: iso(r.locked_at),
+    lockedBy: r.locked_by,
     snapshot: r.snapshot && typeof r.snapshot === "object" ? (r.snapshot as DrawSnapshot) : null,
   };
 }
 
 const COLS = Prisma.sql`portfolio_id, balance_override, reserve_override, unpaid_override, note,
-  approved_at, approved_by, paid_at, paid_by, snapshot`;
+  approved_at, approved_by, paid_at, paid_by, locked_at, locked_by, snapshot`;
 
 export async function listDrawRecords(month: string): Promise<DrawRecord[]> {
   await ensureOwnerDrawTables();
@@ -111,7 +119,7 @@ export async function setDrawOverride(
     ON CONFLICT (month, portfolio_id) DO UPDATE
        SET ${col} = EXCLUDED.${col},
            approved_at = NULL, approved_by = NULL,
-           snapshot = CASE WHEN owner_draws.paid_at IS NULL THEN NULL ELSE owner_draws.snapshot END,
+           snapshot = CASE WHEN owner_draws.paid_at IS NULL AND owner_draws.locked_at IS NULL THEN NULL ELSE owner_draws.snapshot END,
            updated_at = now(), updated_by = EXCLUDED.updated_by`);
 }
 
@@ -143,7 +151,38 @@ export async function setDrawStatus(
     await prisma.$executeRaw(Prisma.sql`
       UPDATE owner_draws
          SET ${at} = NULL, ${who} = NULL,
-             snapshot = CASE WHEN ${other} IS NULL THEN NULL ELSE snapshot END,
+             snapshot = CASE WHEN ${other} IS NULL AND locked_at IS NULL THEN NULL ELSE snapshot END,
+             updated_at = now(), updated_by = ${by}
+       WHERE month = ${month} AND portfolio_id = ${portfolioId}`);
+  }
+}
+
+// Lock / unlock a row's figures (on = true locks). Locking freezes the Rentvine
+// snapshot deliberately, without approving or paying — the Jan 2027 flow. The
+// snapshot is kept while locked, approved, or paid; unlocking drops it only when
+// none of those still hold, so the row goes back to live numbers.
+export async function setDrawLock(
+  month: string,
+  portfolioId: string,
+  on: boolean,
+  by: string,
+  snapshot: DrawSnapshot | null
+): Promise<void> {
+  await ensureOwnerDrawTables();
+  if (on) {
+    const snap = snapshot ? JSON.stringify(snapshot) : null;
+    await prisma.$executeRaw(Prisma.sql`
+      INSERT INTO owner_draws (month, portfolio_id, locked_at, locked_by, snapshot, updated_by)
+      VALUES (${month}, ${portfolioId}, now(), ${by}, ${snap}::jsonb, ${by})
+      ON CONFLICT (month, portfolio_id) DO UPDATE
+         SET locked_at = now(), locked_by = EXCLUDED.locked_by,
+             snapshot = COALESCE(owner_draws.snapshot, EXCLUDED.snapshot),
+             updated_at = now(), updated_by = EXCLUDED.updated_by`);
+  } else {
+    await prisma.$executeRaw(Prisma.sql`
+      UPDATE owner_draws
+         SET locked_at = NULL, locked_by = NULL,
+             snapshot = CASE WHEN approved_at IS NULL AND paid_at IS NULL THEN NULL ELSE snapshot END,
              updated_at = now(), updated_by = ${by}
        WHERE month = ${month} AND portfolio_id = ${portfolioId}`);
   }

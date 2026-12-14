@@ -20,6 +20,8 @@ const rec = (r: Partial<DrawRecord> = {}): DrawRecord => ({
   approvedBy: null,
   paidAt: null,
   paidBy: null,
+  lockedAt: null,
+  lockedBy: null,
   snapshot: null,
   ...r,
 });
@@ -162,6 +164,24 @@ describe("OwnerDraws", () => {
     expect(screen.getByRole("checkbox", { name: "Paid Grant Holdings" })).toBeChecked();
     // Paid rows lock their numbers.
     expect(screen.getByLabelText("Reserve for Grant Holdings")).toBeDisabled();
+  });
+
+  it("locks a row: freezes the figure, disables its inputs, and flips the badge", async () => {
+    const snapshot = { name: "Grant Holdings", owners: ["Ann Owner"], balance: 3000, reserve: 500, unpaid: 100, hold: false, bills: [] };
+    fetchMock.mockResolvedValueOnce(answer(rec({ lockedAt: "2026-11-05T14:00:00Z", lockedBy: "JR", snapshot })));
+    view();
+    const before = rowOf("Grant Holdings");
+    expect(within(before).getByText("Live")).toBeInTheDocument();
+    expect(within(before).getByLabelText("Reserve for Grant Holdings")).toBeEnabled();
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Lock Grant Holdings" }));
+    expect(sentBodies()[0]).toEqual({ month: "2026-11", portfolioId: "75", action: "lock", expectDue: 2400 });
+    expect(screen.getByRole("checkbox", { name: "Lock Grant Holdings" })).toBeChecked();
+    const after = rowOf("Grant Holdings");
+    expect(within(after).getByText("Locked")).toBeInTheDocument();
+    expect(within(after).getByText(/JR/)).toBeInTheDocument();
+    // A locked row's numbers can't be edited until it's unlocked.
+    expect(within(after).getByLabelText("Reserve for Grant Holdings")).toBeDisabled();
   });
 
   it("only the approver can tick Approve", () => {
