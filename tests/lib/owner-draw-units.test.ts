@@ -36,10 +36,14 @@ describe("unitBreakdown", () => {
       ],
       bills: [bill({ propertyId: "84", unit: "Main", amount: 825 }), bill({ propertyId: "84", unit: "Main", amount: 132 })],
     });
-    expect(lines).toEqual([
+    expect(lines).toMatchObject([
       { key: "84", label: "Main", received: 3000, pending: 0, bills: 957 },
       { key: "83", label: "Cottage", received: 100, pending: 1800, bills: 0 },
     ]);
+    // Each unit keeps its own payments and bills, for its own links.
+    expect(lines[0].payments.map((p) => p.amount)).toEqual([3000, 50]);
+    expect(lines[0].billList.map((b) => b.amount)).toEqual([825, 132]);
+    expect(lines[1].payments.map((p) => p.amount)).toEqual([1800, 100]);
   });
 
   it("nothing for a one-unit owner", () => {
@@ -55,6 +59,25 @@ describe("unitBreakdown", () => {
 
   it("money not tied to one of the units gets its own line", () => {
     const lines = unitBreakdown({ units, payments: [pay({ kind: "owner", amount: 250 })], bills: [bill({ amount: 40 })] });
-    expect(lines.at(-1)).toEqual({ key: "", label: "Not tied to a unit", received: 250, pending: 0, bills: 40 });
+    expect(lines.at(-1)).toMatchObject({ key: "", label: "Not tied to a unit", received: 250, pending: 0, bills: 40 });
+  });
+
+  it("adds each unit's money in/out this month and its own reserve, when Rentvine gave them", () => {
+    const lines = unitBreakdown({
+      units,
+      payments: [],
+      bills: [],
+      cash: { "84": { moneyIn: 0, moneyOut: 468.42 }, "83": { moneyIn: 2062, moneyOut: 1062.72 } },
+      reserves: { "84": 500, "83": 0 },
+    });
+    expect(lines).toMatchObject([
+      { key: "84", moneyIn: 0, moneyOut: 468.42, net: -468.42, reserve: 500 },
+      { key: "83", moneyIn: 2062, moneyOut: 1062.72, net: 999.28, reserve: 0 },
+    ]);
+  });
+
+  it("leaves money in/out and reserve unknown (null) without Rentvine's figures", () => {
+    const [line] = unitBreakdown({ units, payments: [], bills: [] });
+    expect(line).toMatchObject({ moneyIn: null, moneyOut: null, net: null, reserve: null });
   });
 });

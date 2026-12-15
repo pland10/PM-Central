@@ -3,12 +3,12 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatCurrencyCents } from "@/lib/format";
-import { applyRecord, monthLabel, round2, type DrawRecord, type DrawRow } from "@/lib/owner-draws";
+import { applyRecord, monthLabel, round2, type DrawBill, type DrawRecord, type DrawRow } from "@/lib/owner-draws";
 import type { NoteSummary } from "@/lib/work-order-notes-db";
 import { NotesCell } from "@/app/(app)/work-orders/NotesCell";
 import { NotesPanel } from "@/components/NotesPanel";
 import { notClearedCount, paymentDay, paymentStatus, paymentTotals, type DrawPayment } from "@/lib/owner-draw-payments";
-import { unitBreakdown, type DrawUnit } from "@/lib/owner-draw-units";
+import { unitBreakdown, type DrawUnit, type UnitCash, type UnitLine } from "@/lib/owner-draw-units";
 
 // Accounting → Owner Draws table (replaces the monthly Owner Draws sheet).
 // Balance / Reserve / Unpaid bills come from Rentvine and can be edited for the
@@ -19,7 +19,9 @@ import { unitBreakdown, type DrawUnit } from "@/lib/owner-draw-units";
 
 type Field = "balance" | "reserve" | "unpaid";
 const FIELD_LABEL: Record<Field, string> = { balance: "Balance", reserve: "Reserve", unpaid: "Unpaid bills" };
-type Filter = "all" | "waiting" | "approved" | "paid" | "negative" | "locked" | "live";
+type Filter = "all" | "waiting" | "approved" | "paid" | "negative" | "locked" | "live" | "bills" | "pending" | "multi";
+type SortKey = "name" | Field | "due";
+const SORT_LABEL: Record<SortKey, string> = { name: "Owner", balance: "Balance", reserve: "Reserve", unpaid: "Unpaid bills", due: "Due to owner" };
 
 const fmt2 = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const parseAmount = (s: string): number | null => {
@@ -41,6 +43,8 @@ export function OwnerDraws({
   noteSummaries = {},
   payments,
   units = {},
+  unitCash,
+  unitReserves,
 }: {
   month: string;
   months: string[];
@@ -54,6 +58,10 @@ export function OwnerDraws({
   payments?: Record<string, DrawPayment[]>;
   // Each owner's Rentvine properties; owners with 2+ get a per-unit breakdown.
   units?: Record<string, DrawUnit[]>;
+  // Live from Rentvine (current month): per property, this month's trust money
+  // in/out and its own reserve. Absent = not available.
+  unitCash?: Record<string, UnitCash>;
+  unitReserves?: Record<string, number>;
 }) {
   const router = useRouter();
   const [rows, setRows] = useState(initialRows);
@@ -69,6 +77,9 @@ export function OwnerDraws({
   const [openPay, setOpenPay] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
+  const [openUnit, setOpenUnit] = useState<Record<string, boolean>>({}); // "pay:<pid>:<unit>" / "bills:<pid>:<unit>"
+  const toggleUnit = (k: string) => setOpenUnit((o) => ({ ...o, [k]: !o[k] }));
   const [notes, setNotes] = useState(noteSummaries);
   const [notesFor, setNotesFor] = useState<DrawRow | null>(null);
 
@@ -161,7 +172,7 @@ export function OwnerDraws({
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return rows.filter((r) => {
+    const list = rows.filter((r) => {
       if (q && !`${r.name} ${r.owners.join(" ")}`.toLowerCase().includes(q)) return false;
       if (filter === "waiting") return !r.approvedAt && !r.paidAt;
       if (filter === "approved") return !!r.approvedAt && !r.paidAt;
@@ -169,9 +180,33 @@ export function OwnerDraws({
       if (filter === "negative") return r.figures.due < 0;
       if (filter === "locked") return r.locked;
       if (filter === "live") return !r.locked;
+      if (filter === "bills") return r.figures.unpaid > 0;
+      if (filter === "pending") return notClearedCount(payments?.[r.portfolioId] ?? []) > 0;
+      if (filter === "multi") return (units[r.portfolioId]?.length ?? 0) >= 2;
       return true;
     });
-  }, [rows, query, filter]);
+    if (!sort) return list;
+    const val = (r: DrawRow) => (sort.key === "name" ? r.name.toLowerCase() : sort.key === "due" ? r.figures.due : r.figures[sort.key]);
+    return [...list].sort((a, b) => {
+      const x = val(a);
+      const y = val(b);
+      return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
+    });
+  }, [rows, query, filter, sort, payments, units]);
+
+  const sortBy = (key: SortKey) =>
+    setSort((s) => (s?.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
+  const header = (key: SortKey, align: string) => (
+    <th
+      className={`px-3 py-2 ${align}`}
+      aria-sort={sort?.key === key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
+    >
+      <button type="button" aria-label={`Sort by ${SORT_LABEL[key]}`} onClick={() => sortBy(key)} className="uppercase hover:text-ink">
+        {SORT_LABEL[key]}
+        {sort?.key === key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}
+      </button>
+    </th>
+  );
 
   const totalDue = round2(rows.reduce((s, r) => s + Math.max(0, r.figures.due), 0));
   const lockedCount = rows.filter((r) => r.locked).length;
@@ -217,6 +252,9 @@ export function OwnerDraws({
             <option value="approved">Approved, not paid</option>
             <option value="paid">Paid</option>
             <option value="negative">Due is negative</option>
+            <option value="bills">Has unpaid bills</option>
+            {payments && <option value="pending">Has payments not cleared</option>}
+            <option value="multi">Owners with 2+ units</option>
           </select>
         </div>
         <div className="flex gap-4 text-sm text-slate-600">
@@ -250,11 +288,11 @@ export function OwnerDraws({
         <table className="min-w-full text-sm">
           <thead className="sticky top-0 z-10 bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
             <tr>
-              <th className="px-3 py-2">Owner</th>
-              <th className="px-3 py-2 text-right">Balance</th>
-              <th className="px-3 py-2 text-right">Reserve</th>
-              <th className="px-3 py-2 text-right">Unpaid bills</th>
-              <th className="px-3 py-2 text-right">Due to owner</th>
+              {header("name", "")}
+              {header("balance", "text-right")}
+              {header("reserve", "text-right")}
+              {header("unpaid", "text-right")}
+              {header("due", "text-right")}
               <th className="px-3 py-2 text-center">Locked</th>
               <th className="px-3 py-2 text-center">Approved</th>
               <th className="px-3 py-2 text-center">Paid</th>
@@ -285,20 +323,11 @@ export function OwnerDraws({
                           On hold in Rentvine
                         </span>
                       )}
-                      {isCurrent && (
-                        <span
-                          className={`mt-1 ml-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                            r.locked ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500"
-                          }`}
-                        >
-                          {r.locked ? "Locked" : "Live"}
+                      {isCurrent && r.locked && (
+                        <span className="mt-1 ml-1 inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                          Locked
                         </span>
                       )}
-                      <UnitList
-                        name={r.name}
-                        lines={unitBreakdown({ units: units[r.portfolioId] ?? [], payments: payments?.[r.portfolioId] ?? [], bills: r.bills })}
-                        showReceived={!!payments}
-                      />
                     </td>
                     {(["balance", "reserve", "unpaid"] as Field[]).map((f) => (
                       <td key={f} className="px-3 py-2 text-right align-top">
@@ -426,19 +455,27 @@ export function OwnerDraws({
                         )}
                       </td>
                       <td colSpan={6} className="px-3 py-2 align-top">
-                        {open[r.portfolioId] && (
-                          <ul aria-label={`Bills for ${r.name}`} className="space-y-0.5 text-xs text-slate-600">
-                            {r.bills.map((b, i) => (
-                              <li key={`${b.billId}-${i}`} className="flex w-80 max-w-full justify-between gap-4">
-                                <span>{b.description}</span>
-                                <span className="tabular-nums">{formatCurrencyCents(b.amount)}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
+                        {open[r.portfolioId] && <BillsList name={r.name} bills={r.bills} />}
                       </td>
                     </tr>
                   )}
+                  {unitBreakdown({
+                    units: units[r.portfolioId] ?? [],
+                    payments: payments?.[r.portfolioId] ?? [],
+                    bills: r.bills,
+                    cash: isCurrent ? unitCash : undefined,
+                    reserves: isCurrent ? unitReserves : undefined,
+                  }).map((u) => (
+                    <UnitRows
+                      key={`u-${u.key || "other"}`}
+                      line={u}
+                      showMoney={!!payments}
+                      payOpen={!!openUnit[`pay:${r.portfolioId}:${u.key}`]}
+                      billsOpen={!!openUnit[`bills:${r.portfolioId}:${u.key}`]}
+                      onPay={() => toggleUnit(`pay:${r.portfolioId}:${u.key}`)}
+                      onBills={() => toggleUnit(`bills:${r.portfolioId}:${u.key}`)}
+                    />
+                  ))}
                 </Fragment>
               );
             })}
@@ -537,21 +574,95 @@ const TONE = {
 // An owner with two or more units (e.g. a Main house and a Cottage): what each
 // unit brought in and owes this month. Rentvine still pays the owner one
 // distribution for all of them.
-function UnitList({ name, lines, showReceived }: { name: string; lines: ReturnType<typeof unitBreakdown>; showReceived: boolean }) {
-  if (lines.length === 0) return null;
+// One unit of a 2+ unit owner: what it took in and paid out this month (no
+// owner payout — that has no unit), its own reserve, its unpaid bills, and its
+// own payments / bills lists. Due, Lock, Approve and Paid stay on the owner.
+function UnitRows({
+  line: u,
+  showMoney,
+  payOpen,
+  billsOpen,
+  onPay,
+  onBills,
+}: {
+  line: UnitLine;
+  showMoney: boolean;
+  payOpen: boolean;
+  billsOpen: boolean;
+  onPay: () => void;
+  onBills: () => void;
+}) {
+  const id = u.key || "other";
+  const notCleared = notClearedCount(u.payments);
   return (
-    <ul aria-label={`By unit for ${name}`} className="mt-1 space-y-0.5 border-l-2 border-slate-200 pl-2 text-xs text-slate-600">
-      {lines.map((l) => (
-        <li key={l.key || "other"}>
-          <span className="font-medium text-slate-700">{l.label}</span>:{" "}
-          {showReceived && (
+    <>
+      <tr aria-label={`Unit: ${u.label}`} className="bg-white text-xs text-slate-600">
+        <td className="py-1.5 pl-8 pr-3 align-top">
+          <span className="text-slate-400">↳ </span>
+          <span className="font-medium text-slate-700">{u.label}</span>
+        </td>
+        <td className="px-3 py-1.5 text-right align-top">
+          {showMoney && u.net != null && (
             <>
-              received {formatCurrencyCents(l.received)}
-              {l.pending > 0 && <span className="text-amber-700"> (+{formatCurrencyCents(l.pending)} pending)</span>}
-              {" · "}
+              <div data-testid={`unit-net-${id}`} className={`font-medium tabular-nums ${u.net < 0 ? "text-red-600" : "text-ink"}`}>
+                {formatCurrencyCents(u.net)}
+              </div>
+              <div className="text-slate-500">
+                In {formatCurrencyCents(u.moneyIn ?? 0)} · out {formatCurrencyCents(u.moneyOut ?? 0)}
+              </div>
             </>
           )}
-          bills {formatCurrencyCents(l.bills)}
+          {showMoney && u.payments.length > 0 && (
+            <button
+              type="button"
+              onClick={onPay}
+              title={notCleared ? `${notCleared} not cleared yet` : "All cleared"}
+              className={`block w-full text-right font-medium hover:underline ${notCleared ? "text-red-600" : "text-emerald-600"}`}
+            >
+              {u.payments.length} {u.payments.length === 1 ? "payment" : "payments"}
+            </button>
+          )}
+        </td>
+        <td className="px-3 py-1.5 text-right align-top">
+          {u.reserve != null && (
+            <span data-testid={`unit-reserve-${id}`} className="tabular-nums">
+              {formatCurrencyCents(u.reserve)}
+            </span>
+          )}
+        </td>
+        <td className="px-3 py-1.5 text-right align-top">
+          <span data-testid={`unit-bills-${id}`} className="tabular-nums">
+            {formatCurrencyCents(u.bills)}
+          </span>
+          {u.billList.length > 0 && (
+            <button type="button" onClick={onBills} className="block w-full text-right text-brand-600 hover:underline">
+              {u.billList.length} {u.billList.length === 1 ? "bill" : "bills"}
+            </button>
+          )}
+        </td>
+        <td colSpan={5} />
+      </tr>
+      {((payOpen && showMoney) || billsOpen) && (
+        <tr className="bg-slate-50">
+          <td colSpan={3} className="py-2 pl-8 pr-3 align-top">
+            {payOpen && showMoney && <PaymentsList name={u.label} list={u.payments} />}
+          </td>
+          <td colSpan={6} className="px-3 py-2 align-top">
+            {billsOpen && <BillsList name={u.label} bills={u.billList} />}
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+function BillsList({ name, bills }: { name: string; bills: DrawBill[] }) {
+  return (
+    <ul aria-label={`Bills for ${name}`} className="space-y-0.5 text-xs text-slate-600">
+      {bills.map((b, i) => (
+        <li key={`${b.billId}-${i}`} className="flex w-80 max-w-full justify-between gap-4">
+          <span>{b.description}</span>
+          <span className="tabular-nums">{formatCurrencyCents(b.amount)}</span>
         </li>
       ))}
     </ul>

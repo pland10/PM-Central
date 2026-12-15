@@ -31,7 +31,7 @@ export default async function OwnerDrawsPage({ searchParams }: { searchParams: P
   const dataView = await getDataView();
 
   const [live, records, previous, savedMonths, noteSummaries, payments, units] = await Promise.all([
-    isCurrent ? loadOwnerDrawData(undefined, { fresh: params.refresh === "1" }) : Promise.resolve(null),
+    isCurrent ? loadOwnerDrawData(undefined, { fresh: params.refresh === "1", units: true }) : Promise.resolve(null),
     listDrawRecords(month),
     listDrawRecords(prevMonthKey(month)),
     listDrawMonths(),
@@ -75,6 +75,8 @@ export default async function OwnerDrawsPage({ searchParams }: { searchParams: P
         noteSummaries={noteSummaries}
         payments={payments}
         units={units}
+        unitCash={live?.ok ? live.unitCash : undefined}
+        unitReserves={live?.ok ? live.unitReserves : undefined}
       />
     </div>
   );
