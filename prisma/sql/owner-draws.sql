@@ -55,3 +55,18 @@ WITH moved AS (
 )
 INSERT INTO owner_draw_notes (portfolio_id, month, body, author_name, created_at)
 SELECT portfolio_id, month, btrim(note), COALESCE(updated_by, 'Earlier note'), updated_at FROM moved;
+
+-- Owners with 2+ units: the numbers the coordinator types in for each unit
+-- (Rentvine keeps one balance per owner, so units are entered by hand).
+-- null = not entered / use the default. Also created on first use.
+CREATE TABLE IF NOT EXISTS owner_draw_units (
+  month        TEXT NOT NULL,
+  portfolio_id TEXT NOT NULL,
+  property_id  TEXT NOT NULL,
+  balance      NUMERIC(12,2),
+  reserve      NUMERIC(12,2),
+  unpaid       NUMERIC(12,2),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by   TEXT,
+  PRIMARY KEY (month, portfolio_id, property_id)
+);

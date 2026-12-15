@@ -2,7 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { isFeatureEnabled } from "@/config/features";
 import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { drawFigures, isMonthKey, monthKeyET, type DrawSnapshot } from "@/lib/owner-draws";
-import { getDrawRecord, listDrawRecords, setDrawLock, setDrawOverride, setDrawStatus, type DrawField } from "@/lib/owner-draws-db";
+import {
+  getDrawRecord,
+  listDrawRecords,
+  listDrawUnitRecords,
+  setDrawLock,
+  setDrawOverride,
+  setDrawStatus,
+  setDrawUnitValue,
+  type DrawField,
+} from "@/lib/owner-draws-db";
 import { loadOwnerDrawData } from "@/lib/owner-draws-rentvine";
 import { apiGuard, getAccess } from "@/lib/access/access";
 
@@ -13,6 +22,8 @@ import { apiGuard, getAccess } from "@/lib/access/access";
 //              amount on the approver's screen — refused if Rentvine has moved.
 //   unapprove  approvers only
 //   paid / unpaid
+//   unitSet    owners with 2+ units: propertyId, field balance|reserve|unpaid,
+//              value number (or null = not entered / default). Returns unitRecords too.
 //   lock       freezes today's figures deliberately (no approve/pay needed), same
 //              expectDue guard. unlock drops the freeze (back to live).
 // Returns the saved record.
@@ -62,6 +73,20 @@ export async function POST(req: NextRequest) {
   }
 
   switch (action) {
+    case "unitSet": {
+      const propertyId = typeof body.propertyId === "string" ? body.propertyId.trim() : "";
+      if (!propertyId || propertyId.length > 40) return bad("Missing unit.");
+      const field = body.field as DrawField;
+      if (!FIELDS.includes(field)) return bad("Unknown field.");
+      const value = body.value;
+      if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > MAX_AMOUNT)) {
+        return bad("Enter an amount.");
+      }
+      if (current?.paidAt) return bad("This draw is marked paid — untick Paid before changing the numbers.", 409);
+      if (current?.lockedAt) return bad("This draw is locked — unlock it before changing the numbers.", 409);
+      await setDrawUnitValue(month, portfolioId, propertyId, field, value === null ? null : Math.round(value * 100) / 100, by);
+      return NextResponse.json({ record: current ?? null, unitRecords: await listDrawUnitRecords(month) });
+    }
     case "set": {
       const field = body.field as DrawField;
       if (!FIELDS.includes(field)) return bad("Unknown field.");
@@ -123,5 +148,6 @@ export async function GET(req: NextRequest) {
   if (!(await getAccess()).can("accounting")) return bad("Not found.", 404);
   const month = req.nextUrl.searchParams.get("month");
   if (!isMonthKey(month)) return bad("Pick a month.");
-  return NextResponse.json({ records: await listDrawRecords(month) });
+  const [records, unitRecords] = await Promise.all([listDrawRecords(month), listDrawUnitRecords(month)]);
+  return NextResponse.json({ records, unitRecords });
 }

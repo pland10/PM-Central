@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { DrawRecord, DrawSnapshot } from "@/lib/owner-draws";
+import type { DrawUnitRecord } from "@/lib/owner-draw-units";
 
 // Storage for Owner Draws (see ./owner-draws.ts, prisma/sql/owner-draws.sql):
 // one app-owned row per portfolio per month — the month's edits to Rentvine's
@@ -28,6 +29,19 @@ const DDL = [
    )`,
   `ALTER TABLE owner_draws ADD COLUMN IF NOT EXISTS locked_at TIMESTAMPTZ`,
   `ALTER TABLE owner_draws ADD COLUMN IF NOT EXISTS locked_by TEXT`,
+  // Owners with 2+ units: the numbers typed in for each unit, per month.
+  // null = not entered (balance) / use the default (reserve, unpaid bills).
+  `CREATE TABLE IF NOT EXISTS owner_draw_units (
+     month        TEXT NOT NULL,
+     portfolio_id TEXT NOT NULL,
+     property_id  TEXT NOT NULL,
+     balance      NUMERIC(12,2),
+     reserve      NUMERIC(12,2),
+     unpaid       NUMERIC(12,2),
+     updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+     updated_by   TEXT,
+     PRIMARY KEY (month, portfolio_id, property_id)
+   )`,
 ];
 
 let tables: Promise<void> | null = null;
@@ -195,4 +209,46 @@ export async function listDrawMonths(limit = 24): Promise<string[]> {
     Prisma.sql`SELECT DISTINCT month FROM owner_draws ORDER BY month DESC LIMIT ${limit}::int`
   );
   return rows.map((r) => r.month);
+}
+
+// ---- per-unit numbers (owners with 2+ units) ----
+
+export type { DrawUnitRecord };
+
+export async function listDrawUnitRecords(month: string): Promise<DrawUnitRecord[]> {
+  await ensureOwnerDrawTables();
+  const rows = await prisma.$queryRaw<{ portfolio_id: string; property_id: string; balance: unknown; reserve: unknown; unpaid: unknown }[]>(
+    Prisma.sql`SELECT portfolio_id, property_id, balance, reserve, unpaid FROM owner_draw_units WHERE month = ${month}`
+  );
+  return rows.map((r) => ({
+    portfolioId: r.portfolio_id,
+    propertyId: r.property_id,
+    balance: num(r.balance),
+    reserve: num(r.reserve),
+    unpaid: num(r.unpaid),
+  }));
+}
+
+const UNIT_COLUMN: Record<DrawField, Prisma.Sql> = {
+  balance: Prisma.raw("balance"),
+  reserve: Prisma.raw("reserve"),
+  unpaid: Prisma.raw("unpaid"),
+};
+
+// Set (or clear, with null) one unit's number for the month.
+export async function setDrawUnitValue(
+  month: string,
+  portfolioId: string,
+  propertyId: string,
+  field: DrawField,
+  value: number | null,
+  by: string
+): Promise<void> {
+  await ensureOwnerDrawTables();
+  const col = UNIT_COLUMN[field];
+  await prisma.$executeRaw(Prisma.sql`
+    INSERT INTO owner_draw_units (month, portfolio_id, property_id, ${col}, updated_by)
+    VALUES (${month}, ${portfolioId}, ${propertyId}, ${value}::numeric, ${by})
+    ON CONFLICT (month, portfolio_id, property_id) DO UPDATE
+       SET ${col} = EXCLUDED.${col}, updated_at = now(), updated_by = EXCLUDED.updated_by`);
 }

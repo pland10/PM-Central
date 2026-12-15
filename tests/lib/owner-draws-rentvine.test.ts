@@ -160,6 +160,7 @@ describe("loadOwnerDrawData", () => {
       expect(res.ok).toBe(true);
       expect(res.ok && res.unitReserves).toBeUndefined();
       expect(res.ok && res.unitCash).toBeUndefined();
+      expect(res.ok && res.unitError).toMatch(/property report failed \(HTTP 500\)/);
     });
 
     it("isn't fetched without units: true (approve snapshots stay two calls)", async () => {

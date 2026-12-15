@@ -32,6 +32,7 @@ export type OwnerDrawData =
       // Only with `units: true`; absent if those reports failed.
       unitReserves?: Record<string, number>; // property id → its reserve
       unitCash?: Record<string, UnitCash>; // property id → trust money in/out this month
+      unitError?: string; // why the per-unit figures are missing
       asOf: string; // ISO time Rentvine returned these figures
       stale?: boolean; // Rentvine failed just now; these are the last good figures
       staleReason?: string;
@@ -162,7 +163,11 @@ const LEDGER_COLUMNS = ["accountNumber", "accountName", "propertyID", "debit", "
 
 // Per-unit figures for owners with 2+ properties. Best-effort: if either
 // report fails the owners still load, just without the per-unit money.
-async function loadUnits(): Promise<{ unitReserves?: Record<string, number>; unitCash?: Record<string, UnitCash> }> {
+async function loadUnits(): Promise<{
+  unitReserves?: Record<string, number>;
+  unitCash?: Record<string, UnitCash>;
+  unitError?: string;
+}> {
   try {
     const props = parseUnitReserves(
       await runReport("property", PROPERTY_COLUMNS, [{ name: "isActive", comparator: "booleanTrue" }])
@@ -186,7 +191,8 @@ async function loadUnits(): Promise<{ unitReserves?: Record<string, number>; uni
     ]);
     return { unitReserves, unitCash: parseUnitCash(ledger) };
   } catch (e) {
-    console.error("[owner-draws] per-unit figures failed:", e instanceof Error ? e.message : e);
-    return {};
+    const why = e instanceof Error ? e.message : String(e);
+    console.error("[owner-draws] per-unit figures failed:", why);
+    return { unitError: why };
   }
 }
