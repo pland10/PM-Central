@@ -10,6 +10,15 @@ beforeAll(() => {
   if (!document.elementFromPoint) {
     document.elementFromPoint = () => null;
   }
+  // Nor text measurement on ranges, which ProseMirror uses to scroll the caret
+  // into view after typing. Empty rects are enough.
+  const rect = { x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) } as DOMRect;
+  if (!Range.prototype.getClientRects) {
+    Range.prototype.getClientRects = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
+  }
+  if (!Range.prototype.getBoundingClientRect) {
+    Range.prototype.getBoundingClientRect = () => rect;
+  }
 });
 
 afterEach(() => {
@@ -107,6 +116,20 @@ describe("RichNoteEditor", () => {
     const option = await screen.findByRole("option", { name: /Jasper/i });
     await user.click(option);
     await waitFor(() => expect(onMentions).toHaveBeenCalledWith(["jasper@pmi.com"]));
+  });
+
+  it("Ctrl+Enter / Cmd+Enter calls onSubmit instead of adding a line break", async () => {
+    const onSubmit = vi.fn();
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<RichNoteEditor ariaLabel="New note" initialHtml="<p></p>" onChange={onChange} onSubmit={onSubmit} />);
+    const box = await screen.findByRole("textbox");
+    box.focus();
+    await user.type(box, "Hi{Control>}{Enter}{/Control}");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+    expect(box.innerHTML).not.toMatch(/<br/);
   });
 
   it("uploads to the URL it's given (Accounting has its own)", async () => {
