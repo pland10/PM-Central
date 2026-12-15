@@ -50,6 +50,7 @@ export default function RichNoteEditor({
   uploadUrl = DEFAULT_UPLOAD_URL,
   mentionStaff,
   onMentionsChange,
+  onSubmit,
 }: {
   ariaLabel: string;
   initialHtml?: string;
@@ -61,6 +62,8 @@ export default function RichNoteEditor({
   // onMentionsChange reports the emails mentioned (for the notes email).
   mentionStaff?: StaffMember[];
   onMentionsChange?: (emails: string[]) => void;
+  // Ctrl+Enter (Cmd+Enter on a Mac) saves; without it, that key adds a line break.
+  onSubmit?: () => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
@@ -69,6 +72,8 @@ export default function RichNoteEditor({
   // Keep the live staff list reachable from the (once-built) mention suggestion.
   const staffRef = useRef<StaffMember[]>(mentionStaff ?? []);
   staffRef.current = mentionStaff ?? [];
+  const submitRef = useRef(onSubmit);
+  submitRef.current = onSubmit;
 
   async function insertPictures(files: File[], at?: number) {
     const pics = files.filter(isAttachable);
@@ -130,6 +135,12 @@ export default function RichNoteEditor({
         role: "textbox",
         "aria-multiline": "true",
         class: "rich-note min-h-[5rem] max-h-[50vh] overflow-y-auto px-2.5 py-1.5 font-sans text-sm focus:outline-none",
+      },
+      handleKeyDown: (_view, event) => {
+        if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || !submitRef.current) return false;
+        event.preventDefault();
+        submitRef.current();
+        return true;
       },
       handlePaste: (_view, event) => {
         const files = Array.from(event.clipboardData?.files ?? []);

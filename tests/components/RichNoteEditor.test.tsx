@@ -109,6 +109,20 @@ describe("RichNoteEditor", () => {
     await waitFor(() => expect(onMentions).toHaveBeenCalledWith(["jasper@pmi.com"]));
   });
 
+  it("Ctrl+Enter / Cmd+Enter calls onSubmit instead of adding a line break", async () => {
+    const onSubmit = vi.fn();
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<RichNoteEditor ariaLabel="New note" initialHtml="<p></p>" onChange={onChange} onSubmit={onSubmit} />);
+    const box = await screen.findByRole("textbox");
+    box.focus();
+    await user.type(box, "Hi{Control>}{Enter}{/Control}");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+    expect(box.innerHTML).not.toMatch(/<br/);
+  });
+
   it("uploads to the URL it's given (Accounting has its own)", async () => {
     const fetchMock = vi.fn(async () => ({ ok: true, status: 201, json: async () => ({ url: "https://s.co/x.png" }) }));
     vi.stubGlobal("fetch", fetchMock);
