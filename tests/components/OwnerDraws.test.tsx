@@ -196,7 +196,7 @@ describe("OwnerDraws", () => {
     expect(red.className).toMatch(/text-red/);
   });
 
-  it("an owner with two units gets a per-unit breakdown under their name", () => {
+  it("an owner with two units gets one sub-row per unit: money in/out, reserve, its own payments and bills", async () => {
     const pay = (o: Partial<DrawPayment>): DrawPayment => ({
       id: "rvpay_1",
       kind: "rent",
@@ -212,7 +212,17 @@ describe("OwnerDraws", () => {
       returnDate: null,
       ...o,
     });
+    const unitBills = new Map([
+      [
+        "75",
+        [
+          { billId: "1", description: "Pest Control", amount: 30, dateDue: "2026-11-15", propertyId: "83", unit: "Cottage" },
+          { billId: "2", description: "Mgt Fee", amount: 70, dateDue: "2026-11-01", propertyId: "84", unit: "Main" },
+        ],
+      ],
+    ]);
     view({
+      initialRows: buildDrawRows({ live, bills: unitBills, records: [], previous: [] }),
       units: {
         "75": [
           { id: "84", street: "164 W 19th St" },
@@ -226,23 +236,61 @@ describe("OwnerDraws", () => {
           pay({ id: "b", propertyId: "83", propertyName: "Cottage", amount: 1800, status: "pending" }),
         ],
       },
+      unitCash: { "84": { moneyIn: 3000, moneyOut: 282 }, "83": { moneyIn: 0, moneyOut: 500 } },
+      unitReserves: { "84": 500, "83": 0 },
     });
-    const list = within(rowOf("Grant Holdings")).getByRole("list", { name: "By unit for Grant Holdings" });
-    const items = within(list).getAllByRole("listitem").map((li) => li.textContent);
-    expect(items).toEqual([
-      "Main: received $3,000.00 · bills $0.00",
-      "Cottage: received $0.00 (+$1,800.00 pending) · bills $0.00",
-      // These fixture bills carry no property, so they can't be put on a unit.
-      "Not tied to a unit: received $0.00 · bills $100.00",
-    ]);
-    // One property: no breakdown.
-    expect(within(rowOf("Able Trust")).queryByRole("list", { name: /By unit/ })).not.toBeInTheDocument();
+    const main = screen.getByRole("row", { name: "Unit: Main" });
+    expect(within(main).getByTestId("unit-net-84")).toHaveTextContent("$2,718.00");
+    expect(main).toHaveTextContent("In $3,000.00 · out $282.00");
+    expect(within(main).getByTestId("unit-reserve-84")).toHaveTextContent("$500.00");
+    expect(within(main).getByTestId("unit-bills-84")).toHaveTextContent("$70.00");
+    const cottage = screen.getByRole("row", { name: "Unit: Cottage" });
+    expect(within(cottage).getByTestId("unit-net-83")).toHaveTextContent("-$500.00");
+
+    // The unit's own links open only that unit's payments / bills.
+    await userEvent.click(within(cottage).getByRole("button", { name: "1 payment" }));
+    const payList = screen.getByRole("list", { name: "Payments for Cottage" });
+    expect(within(payList).getAllByRole("listitem")).toHaveLength(1);
+    await userEvent.click(within(cottage).getByRole("button", { name: "1 bill" }));
+    const billList = screen.getByRole("list", { name: "Bills for Cottage" });
+    expect(within(billList).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Pest Control$30.00"]);
+
+    // One property: no unit rows; the old inline list is gone.
+    expect(screen.queryByRole("row", { name: "Unit: 1 Blue Sky Ct" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: /By unit/ })).not.toBeInTheDocument();
   });
 
-  it("the per-unit breakdown leaves out received money for people who can't see tenant payments", () => {
-    view({ units: { "75": [{ id: "84", street: "Main St" }, { id: "83", street: "Back St" }] } });
-    const list = within(rowOf("Grant Holdings")).getByRole("list", { name: "By unit for Grant Holdings" });
-    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Main St: bills $0.00", "Back St: bills $0.00", "Not tied to a unit: bills $100.00"]);
+  it("unit rows leave out payments and money in for people who can't see tenant payments", () => {
+    view({
+      units: { "75": [{ id: "84", street: "Main St" }, { id: "83", street: "Back St" }] },
+      unitCash: { "84": { moneyIn: 3000, moneyOut: 282 } },
+    });
+    const main = screen.getByRole("row", { name: "Unit: Main St" });
+    expect(within(main).queryByTestId("unit-net-84")).not.toBeInTheDocument();
+    expect(within(main).queryByRole("button", { name: /payment/ })).not.toBeInTheDocument();
+  });
+
+  it("sorts by a column header, and back the other way on a second click", async () => {
+    view();
+    const names = () => screen.getAllByRole("link", { name: /^Open / }).map((a) => a.textContent);
+    expect(names()).toEqual(["Able Trust", "Grant Holdings"]); // A–Z to start
+    await userEvent.click(screen.getByRole("button", { name: "Sort by Owner" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sort by Owner" }));
+    expect(names()).toEqual(["Grant Holdings", "Able Trust"]); // Z–A
+    await userEvent.click(screen.getByRole("button", { name: "Sort by Due to owner" }));
+    expect(names()).toEqual(["Able Trust", "Grant Holdings"]); // -577.44 before 2,400
+    await userEvent.click(screen.getByRole("button", { name: "Sort by Due to owner" }));
+    expect(names()).toEqual(["Grant Holdings", "Able Trust"]);
+    expect(screen.getByRole("columnheader", { name: /Due to owner/ })).toHaveAttribute("aria-sort", "descending");
+  });
+
+  it("filters: unpaid bills, multi-unit owners", async () => {
+    view({ units: { "9": [{ id: "1", street: "A" }, { id: "2", street: "B" }] }, initialRows: buildDrawRows({ live: [live[0], { ...live[1], unpaid: 0 }], bills, records: [], previous: [] }) });
+    const names = () => screen.getAllByRole("link", { name: /^Open / }).map((a) => a.textContent);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Show" }), "bills");
+    expect(names()).toEqual(["Grant Holdings"]);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Show" }), "multi");
+    expect(names()).toEqual(["Able Trust"]);
   });
 
   it("no payments link without access to tenant payments", () => {
@@ -274,7 +322,7 @@ describe("OwnerDraws", () => {
     fetchMock.mockResolvedValueOnce(answer(rec({ lockedAt: "2026-11-05T14:00:00Z", lockedBy: "JR", snapshot })));
     view();
     const before = rowOf("Grant Holdings");
-    expect(within(before).getByText("Live")).toBeInTheDocument();
+    expect(within(before).queryByText("Live")).not.toBeInTheDocument(); // only "Locked" is flagged
     expect(within(before).getByLabelText("Reserve for Grant Holdings")).toBeEnabled();
 
     await userEvent.click(screen.getByRole("checkbox", { name: "Lock Grant Holdings" }));

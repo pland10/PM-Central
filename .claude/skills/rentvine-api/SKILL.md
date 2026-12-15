@@ -82,6 +82,17 @@ LeadSimple stage — "Estimate Requested" / "Multiple Estimates" — instead).
   independently and can disagree (see the "closed in Rentvine, open in
   LeadSimple" mismatch and the `reconcile-rentvine` skill).
 
+- **Per-unit owner money (Owner Draws, Dec 2026):** Portfolio Balances is per
+  portfolio only. **Owner distributions (Ledger Payout) carry no property**, so
+  there is no true per-property balance — e.g. Rafiq: Main + Cottage trust cash
+  $5,442.86 − two payouts $4,938.81 = the $504 portfolio balance. What *is*
+  per property: reserve (`property` report `reserveAmount`; the portfolio's
+  `totalReserveAmount` is their sum) and every trust-account line in the
+  cash-basis `general-ledger` report (`accountNumber` 1001 "Residential Trust
+  Bank Account", `propertyID`, `debit` = in, `credit` = out). 1006 is the
+  security-deposit bank — tenants' money, not the owner's. `cash-flow-per-property`
+  returned nothing with a portfolio filter.
+
 ## Web app links (not the API)
 Deep links for people open the Rentvine **web app**, whose paths differ from the API's.
 Verified: `/properties/<id>`, `/units/<id>`, `/leases/<id>`, `/maintenance/work-orders/<id>`,

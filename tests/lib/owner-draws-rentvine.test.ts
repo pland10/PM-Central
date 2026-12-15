@@ -98,6 +98,80 @@ describe("loadOwnerDrawData", () => {
     expect(fetchMock.mock.calls.filter((c) => String(c[0]).includes("portfolio-balances"))).toHaveLength(2);
   });
 
+  describe("units: true (the Owner Draws page)", () => {
+    const properties = {
+      rows: [
+        { rowTypeID: 3, data: { propertyID: "84", portfolioID: "75", reserveAmount: "500.00" } },
+        { rowTypeID: 3, data: { propertyID: "83", portfolioID: "75", reserveAmount: "" } },
+        { rowTypeID: 3, data: { propertyID: "10", portfolioID: "9", reserveAmount: "500.00" } }, // one-unit owner
+      ],
+    };
+    const ledger = {
+      rows: [
+        { rowTypeID: 3, data: { accountNumber: "1001", accountName: "Residential Trust Bank Account", propertyID: "83", debit: "1834.00" } },
+        { rowTypeID: 3, data: { accountNumber: "1001", accountName: "Residential Trust Bank Account", propertyID: "84", credit: "282.00" } },
+      ],
+    };
+
+    it("adds each property's reserve, and this month's trust money in/out for owners with 2+ units", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-15T15:00:00Z"));
+      const fetchMock = stubFetch([
+        [/reports\/portfolio-balances$/, jsonResponse(balances)],
+        [/reports\/payables$/, jsonResponse(payables)],
+        [/reports\/property$/, jsonResponse(properties)],
+        [/reports\/general-ledger$/, jsonResponse(ledger)],
+      ]);
+      const res = await loadOwnerDrawData(undefined, { units: true });
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+      expect(res.unitReserves).toEqual({ "84": 500, "83": 0, "10": 500 });
+      expect(res.unitCash).toEqual({ "83": { moneyIn: 1834, moneyOut: 0 }, "84": { moneyIn: 0, moneyOut: 282 } });
+
+      const glUrl = fetchMock.mock.calls.map((c) => new URL(String(c[0]))).find((u) => u.pathname.endsWith("general-ledger"))!;
+      const body = JSON.parse(glUrl.searchParams.get("json")!);
+      expect(body.filters).toEqual(
+        expect.arrayContaining([
+          { name: "datePosted", comparator: "betweenDate", startDate: "2026-12-01", endDate: "2026-12-31" },
+          { name: "accountingBasis", comparator: "basisCash" },
+          { name: "portfolioID", comparator: "in", values: ["75"] }, // only the multi-unit owner
+        ])
+      );
+    });
+
+    it("skips the ledger when no owner has two units", async () => {
+      const fetchMock = stubFetch([
+        [/reports\/portfolio-balances$/, jsonResponse(balances)],
+        [/reports\/payables$/, jsonResponse(payables)],
+        [/reports\/property$/, jsonResponse({ rows: [properties.rows[2]] })],
+      ]);
+      const res = await loadOwnerDrawData(undefined, { units: true });
+      expect(res.ok && res.unitCash).toEqual({});
+      expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("general-ledger"))).toBe(false);
+    });
+
+    it("still loads the owners when the per-unit reports fail", async () => {
+      stubFetch([
+        [/reports\/portfolio-balances$/, jsonResponse(balances)],
+        [/reports\/payables$/, jsonResponse(payables)],
+        [/reports\/property$/, jsonResponse("boom", { status: 500 })],
+      ]);
+      const res = await loadOwnerDrawData(undefined, { units: true });
+      expect(res.ok).toBe(true);
+      expect(res.ok && res.unitReserves).toBeUndefined();
+      expect(res.ok && res.unitCash).toBeUndefined();
+    });
+
+    it("isn't fetched without units: true (approve snapshots stay two calls)", async () => {
+      const fetchMock = stubFetch([
+        [/reports\/portfolio-balances$/, jsonResponse(balances)],
+        [/reports\/payables$/, jsonResponse(payables)],
+      ]);
+      await loadOwnerDrawData("75");
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("says so when Rentvine isn't configured", async () => {
     vi.stubEnv("RENTVINE_API_KEY", "");
     const res = await loadOwnerDrawData();
