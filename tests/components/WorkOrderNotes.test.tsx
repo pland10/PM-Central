@@ -12,14 +12,22 @@ vi.mock("@/components/RichNoteEditor", () => ({
     initialHtml,
     onChange,
     onMentionsChange,
+    onSubmit,
   }: {
     ariaLabel: string;
     initialHtml?: string;
     onChange: (html: string, text: string) => void;
     onMentionsChange?: (emails: string[]) => void;
+    onSubmit?: () => void;
   }) => (
     <textarea
       aria-label={ariaLabel}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          onSubmit?.();
+        }
+      }}
       defaultValue={(initialHtml ?? "").replace(/<[^>]+>/g, "")}
       onChange={(e) => {
         const v = e.target.value;
@@ -88,6 +96,37 @@ describe("WorkOrderNotes", () => {
     expect(posts()).toEqual([{ woId: "abc", body: "Owner approved", bodyHtml: "<p>Owner approved</p>" }]);
     expect(await screen.findByText("Owner approved")).toBeTruthy();
     expect(onAdded).toHaveBeenCalled();
+  });
+
+  it("Ctrl+Enter (or Cmd+Enter) adds the note", async () => {
+    const user = userEvent.setup();
+    render(<WorkOrderNotes wo={wo} onClose={() => {}} />);
+    await screen.findByText("Called the vendor");
+    await user.type(screen.getByLabelText(/new note/i), "Owner approved{Control>}{Enter}{/Control}");
+    expect(posts()).toEqual([{ woId: "abc", body: "Owner approved", bodyHtml: "<p>Owner approved</p>" }]);
+    expect(await screen.findByText("Owner approved")).toBeTruthy();
+    await user.type(screen.getByLabelText(/new note/i), "Second{Meta>}{Enter}{/Meta}");
+    expect(posts()).toHaveLength(2);
+  });
+
+  it("Ctrl+Enter on an empty note does nothing", async () => {
+    const user = userEvent.setup();
+    render(<WorkOrderNotes wo={wo} onClose={() => {}} />);
+    await screen.findByText("Called the vendor");
+    await user.type(screen.getByLabelText(/new note/i), "{Control>}{Enter}{/Control}");
+    expect(posts()).toEqual([]);
+  });
+
+  it("Ctrl+Enter saves an edit", async () => {
+    const user = userEvent.setup();
+    render(<WorkOrderNotes wo={wo} onClose={() => {}} />);
+    await screen.findByText("Called the vendor");
+    await user.click(screen.getByRole("button", { name: /^edit$/i }));
+    const box = screen.getByLabelText(/edit note/i);
+    await user.clear(box);
+    await user.type(box, "Booked Tuesday{Control>}{Enter}{/Control}");
+    const patches = fetchMock.mock.calls.filter((c) => c[1]?.method === "PATCH").map((c) => JSON.parse(String(c[1].body)));
+    expect(patches).toEqual([{ id: 7, body: "Booked Tuesday", bodyHtml: "<p>Booked Tuesday</p>" }]);
   });
 
   it("Add note & email sends to the chosen person, defaulting to the assignee", async () => {

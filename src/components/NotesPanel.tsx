@@ -188,6 +188,15 @@ export function NotesPanel({
 
   const empty = !body.trim() && !(rich && hasPicture(bodyHtml));
   const editEmpty = !!editing && !editing.text.trim() && !(rich && hasPicture(editing.html ?? ""));
+
+  // Ctrl+Enter (Cmd+Enter on a Mac) = the Add note / Save button, when it's enabled.
+  const isSubmitKey = (e: { key: string; ctrlKey: boolean; metaKey: boolean }) => e.key === "Enter" && (e.ctrlKey || e.metaKey);
+  function submitNew() {
+    if (!busy && !uploading && !empty) void add(false);
+  }
+  function submitEdit() {
+    if (!busy && !uploading && !editEmpty) void saveEdit();
+  }
   const btn =
     "rounded-md border px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -218,6 +227,7 @@ export function NotesPanel({
                   uploadUrl={imageUploadUrl}
                   mentionStaff={staff}
                   onMentionsChange={setMentions}
+                  onSubmit={submitNew}
                   onChange={(html, text) => {
                     setBodyHtml(html);
                     setBody(text);
@@ -234,6 +244,11 @@ export function NotesPanel({
                 id="notes-panel-body"
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
+                onKeyDown={(e) => {
+                  if (!isSubmitKey(e)) return;
+                  e.preventDefault();
+                  submitNew();
+                }}
                 rows={3}
                 placeholder={placeholder}
                 className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 font-sans text-sm focus:border-brand-500 focus:outline-none"
@@ -259,6 +274,7 @@ export function NotesPanel({
               Add note &amp; email
             </button>
             <RecipientPicker staff={staff} value={emailTo} onChange={setEmailTo} />
+            <span className="ml-auto hidden text-[11px] text-slate-400 sm:inline">Ctrl+Enter to add</span>
           </div>
           {mentionNames.length > 0 && (
             <p className="text-xs text-slate-500">
@@ -288,6 +304,7 @@ export function NotesPanel({
                           onBusyChange={setUploading}
                   uploadUrl={imageUploadUrl}
                           onChange={(html, text) => setEditing({ id: n.id, text, html })}
+                          onSubmit={submitEdit}
                         />
                       </Suspense>
                     ) : (
@@ -295,6 +312,11 @@ export function NotesPanel({
                         aria-label="Edit note"
                         value={editing.text}
                         onChange={(e) => setEditing({ id: n.id, text: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (!isSubmitKey(e)) return;
+                          e.preventDefault();
+                          submitEdit();
+                        }}
                         rows={3}
                         className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 font-sans text-sm focus:border-brand-500 focus:outline-none"
                       />
