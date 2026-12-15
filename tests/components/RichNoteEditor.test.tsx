@@ -10,6 +10,15 @@ beforeAll(() => {
   if (!document.elementFromPoint) {
     document.elementFromPoint = () => null;
   }
+  // Nor text measurement on ranges, which ProseMirror uses to scroll the caret
+  // into view after typing. Empty rects are enough.
+  const rect = { x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) } as DOMRect;
+  if (!Range.prototype.getClientRects) {
+    Range.prototype.getClientRects = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
+  }
+  if (!Range.prototype.getBoundingClientRect) {
+    Range.prototype.getBoundingClientRect = () => rect;
+  }
 });
 
 afterEach(() => {
