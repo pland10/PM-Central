@@ -26,6 +26,7 @@ export type DrawBill = {
   dateDue: string;
   propertyId?: string | null; // Rentvine property (unit) the bill is on
   unit?: string | null; // its Rentvine name, e.g. "Main"
+  unitId?: string | null; // Rentvine unit inside a multi-unit building
 };
 
 export type DrawPortfolio = {
@@ -167,6 +168,7 @@ export function parsePayables(rows: ReportRow[]): Map<string, DrawBill[]> {
       dateDue: str(d.dateDue).slice(0, 10),
       propertyId: str(d.propertyID) || undefined,
       unit: str(d.propertyName) || undefined,
+      unitId: str(d.unitID) || undefined,
     });
     out.set(id, list);
   }

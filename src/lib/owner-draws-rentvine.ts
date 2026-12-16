@@ -5,9 +5,7 @@
 //   "Payables" report (unpaid, non-voided) → the bill lines behind the unpaid
 //      figure, for the itemized list (they add up to accountsPayableBalance).
 //   With `units: true` (the page), also — best-effort, after those two:
-//   "Properties" report → each property's own reserve; and for owners with
-//      2+ properties, this month's cash-basis "General Ledger" → trust-account
-//      money in/out per property (src/lib/owner-draw-units.ts).
+//   "Properties" report → each property's own reserve (unit rows).
 //
 // Rentvine rate-limits these report calls (HTTP 429), so:
 //   - the two reports run one after the other, not at once;
@@ -21,8 +19,8 @@
 // RENTVINE_SUBDOMAIN).
 
 import { REPORT_RETRY, fetchReport, reportsConfigured } from "@/lib/rentvine-reports";
-import { monthKeyET, parsePayables, parsePortfolioBalances, type DrawBill, type DrawPortfolio, type ReportRow } from "@/lib/owner-draws";
-import { parseUnitCash, parseUnitReserves, type UnitCash } from "@/lib/owner-draw-units";
+import { parsePayables, parsePortfolioBalances, type DrawBill, type DrawPortfolio, type ReportRow } from "@/lib/owner-draws";
+import { parseUnitReserves } from "@/lib/owner-draw-units";
 
 export type OwnerDrawData =
   | {
@@ -31,8 +29,7 @@ export type OwnerDrawData =
       bills: Map<string, DrawBill[]>;
       // Only with `units: true`; absent if those reports failed.
       unitReserves?: Record<string, number>; // property id → its reserve
-      unitCash?: Record<string, UnitCash>; // property id → trust money in/out this month
-      unitError?: string; // why the per-unit figures are missing
+      unitError?: string; // why the per-unit reserves are missing
       asOf: string; // ISO time Rentvine returned these figures
       stale?: boolean; // Rentvine failed just now; these are the last good figures
       staleReason?: string;
@@ -63,6 +60,7 @@ const BALANCE_COLUMNS = [
 ];
 const PAYABLE_COLUMNS = [
   "portfolioID",
+  "unitID",
   "billID",
   "description",
   "chargeAccountID",
@@ -159,40 +157,19 @@ async function fetchFresh(portfolioId: string | undefined, units: boolean): Prom
 }
 
 const PROPERTY_COLUMNS = ["propertyID", "portfolioID", "reserveAmount"];
-const LEDGER_COLUMNS = ["accountNumber", "accountName", "propertyID", "debit", "credit"];
-
-// Per-unit figures for owners with 2+ properties. Best-effort: if either
-// report fails the owners still load, just without the per-unit money.
-async function loadUnits(): Promise<{
-  unitReserves?: Record<string, number>;
-  unitCash?: Record<string, UnitCash>;
-  unitError?: string;
-}> {
+// Each property's own reserve (owners with 2+ units show it per unit).
+// Best-effort: if the report fails the owners still load, and the page says why.
+async function loadUnits(): Promise<{ unitReserves?: Record<string, number>; unitError?: string }> {
   try {
     const props = parseUnitReserves(
       await runReport("property", PROPERTY_COLUMNS, [{ name: "isActive", comparator: "booleanTrue" }])
     );
     const unitReserves: Record<string, number> = {};
-    const count = new Map<string, number>();
-    for (const [id, p] of Object.entries(props)) {
-      unitReserves[id] = p.reserve;
-      count.set(p.portfolioId, (count.get(p.portfolioId) ?? 0) + 1);
-    }
-    const multi = [...count].filter(([, n]) => n >= 2).map(([pid]) => pid);
-    if (multi.length === 0) return { unitReserves, unitCash: {} };
-
-    const month = monthKeyET();
-    const [y, m] = month.split("-").map(Number);
-    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-    const ledger = await runReport("general-ledger", LEDGER_COLUMNS, [
-      { name: "datePosted", comparator: "betweenDate", startDate: `${month}-01`, endDate: `${month}-${String(last).padStart(2, "0")}` },
-      { name: "accountingBasis", comparator: "basisCash" },
-      { name: "portfolioID", comparator: "in", values: multi },
-    ]);
-    return { unitReserves, unitCash: parseUnitCash(ledger) };
+    for (const [id, p] of Object.entries(props)) unitReserves[id] = p.reserve;
+    return { unitReserves };
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
-    console.error("[owner-draws] per-unit figures failed:", why);
+    console.error("[owner-draws] per-unit reserves failed:", why);
     return { unitError: why };
   }
 }

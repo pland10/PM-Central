@@ -76,7 +76,6 @@ export default async function OwnerDrawsPage({ searchParams }: { searchParams: P
         noteSummaries={noteSummaries}
         payments={payments}
         units={units}
-        unitCash={live?.ok ? live.unitCash : undefined}
         unitReserves={live?.ok ? live.unitReserves : undefined}
         unitError={live?.ok ? live.unitError : undefined}
         unitRecords={unitRecords}
