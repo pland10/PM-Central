@@ -80,6 +80,11 @@ describe("parsePayables", () => {
     expect(m.get("74")![0]).toMatchObject({ propertyId: "84", unit: "Main" });
   });
 
+  it("keeps the unit inside a multi-unit building", () => {
+    const m = parsePayables([row({ portfolioID: "45", billID: "9", propertyID: 48, unitID: 102, amountUnpaid: "75" })]);
+    expect(m.get("45")![0]).toMatchObject({ propertyId: "48", unitId: "102" });
+  });
+
   it("groups unpaid bill lines by portfolio, newest due first; skips voided lines", () => {
     const m = parsePayables([
       row({ portfolioID: "75", billID: "3000", description: "School notice", amountUnpaid: "$25.00", dateDue: "2026-11-14" }),

@@ -236,7 +236,6 @@ describe("OwnerDraws", () => {
           pay({ id: "b", propertyId: "83", propertyName: "Cottage", amount: 1800, status: "pending" }),
         ],
       },
-      unitCash: { "84": { moneyIn: 3000, moneyOut: 282 }, "83": { moneyIn: 0, moneyOut: 500 } },
       unitReserves: { "84": 500, "83": 0 },
       unitRecords: [{ portfolioId: "75", propertyId: "83", balance: 1000, reserve: null, unpaid: null }],
     });
@@ -246,7 +245,7 @@ describe("OwnerDraws", () => {
     expect(within(main).getByLabelText("Reserve for Main")).toHaveValue("500.00");
     expect(within(main).getByLabelText("Unpaid bills for Main")).toHaveValue("70.00");
     expect(within(main).getByTestId("unit-due-84")).toHaveTextContent("");
-    expect(main).toHaveTextContent("In $3,000.00 · out $282.00");
+    expect(main).not.toHaveTextContent("In $"); // no money in/out line
     // A saved number comes back when you return to the page.
     const cottage = screen.getByRole("row", { name: "Unit: Cottage" });
     expect(within(cottage).getByLabelText("Balance for Cottage")).toHaveValue("1,000.00");
@@ -282,6 +281,18 @@ describe("OwnerDraws", () => {
     expect(screen.queryByRole("row", { name: "Unit: 1 Blue Sky Ct" })).not.toBeInTheDocument();
   });
 
+  it("collapses an owner's unit rows into the owner line, and opens them again", async () => {
+    view({ units: { "75": [{ id: "84", street: "Main St" }, { id: "83", street: "Back St" }] } });
+    expect(screen.getByRole("row", { name: "Unit: Main St" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Hide units for Grant Holdings" }));
+    expect(screen.queryByRole("row", { name: "Unit: Main St" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: "Unit: Back St" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show units for Grant Holdings" }));
+    expect(screen.getByRole("row", { name: "Unit: Back St" })).toBeInTheDocument();
+    // An owner with one property has no toggle.
+    expect(screen.queryByRole("button", { name: /units for Able Trust/ })).not.toBeInTheDocument();
+  });
+
   it("clearing a unit's number sends null (back to its default)", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ record: rec(), unitRecords: [] }) });
     view({
@@ -299,13 +310,9 @@ describe("OwnerDraws", () => {
     expect(screen.getByText(/Unit figures from Rentvine aren't available: Rentvine property report failed \(HTTP 400\)\./)).toBeInTheDocument();
   });
 
-  it("unit rows leave out payments and money in for people who can't see tenant payments", () => {
-    view({
-      units: { "75": [{ id: "84", street: "Main St" }, { id: "83", street: "Back St" }] },
-      unitCash: { "84": { moneyIn: 3000, moneyOut: 282 } },
-    });
+  it("unit rows leave out payments for people who can't see tenant payments", () => {
+    view({ units: { "75": [{ id: "84", street: "Main St" }, { id: "83", street: "Back St" }] } });
     const main = screen.getByRole("row", { name: "Unit: Main St" });
-    expect(main).not.toHaveTextContent("In $");
     expect(within(main).queryByRole("button", { name: /payment/ })).not.toBeInTheDocument();
   });
 
