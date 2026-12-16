@@ -62,22 +62,37 @@ describe("unitBreakdown", () => {
     expect(lines.at(-1)).toMatchObject({ key: "", label: "Not tied to a unit", received: 250, pending: 0, bills: 40 });
   });
 
-  it("adds each unit's money in/out this month and its own reserve, when Rentvine gave them", () => {
-    const lines = unitBreakdown({
-      units,
-      payments: [],
-      bills: [],
-      cash: { "84": { moneyIn: 0, moneyOut: 468.42 }, "83": { moneyIn: 2062, moneyOut: 1062.72 } },
-      reserves: { "84": 500, "83": 0 },
-    });
+  it("adds each unit's own reserve when Rentvine gave them", () => {
+    const lines = unitBreakdown({ units, payments: [], bills: [], reserves: { "84": 500 } });
     expect(lines).toMatchObject([
-      { key: "84", moneyIn: 0, moneyOut: 468.42, net: -468.42, reserve: 500 },
-      { key: "83", moneyIn: 2062, moneyOut: 1062.72, net: 999.28, reserve: 0 },
+      { key: "84", reserve: 500 },
+      { key: "83", reserve: 0 },
     ]);
   });
 
-  it("leaves money in/out and reserve unknown (null) without Rentvine's figures", () => {
+  it("leaves the reserve unknown (null) without Rentvine's figures", () => {
     const [line] = unitBreakdown({ units, payments: [], bills: [] });
-    expect(line).toMatchObject({ moneyIn: null, moneyOut: null, net: null, reserve: null });
+    expect(line).toMatchObject({ reserve: null });
+  });
+
+  it("units inside one multi-unit building get their own rows; bills match by unit", () => {
+    const building = [
+      { id: "48:101", street: "9 Elm St", name: "Unit 1", propertyId: "48" },
+      { id: "48:102", street: "9 Elm St", name: "Unit 2", propertyId: "48" },
+      { id: "48:103", street: "9 Elm St", name: "Unit 3", propertyId: "48" },
+    ];
+    const lines = unitBreakdown({
+      units: building,
+      payments: [pay({ propertyId: "48", propertyName: "9 Elm St", amount: 900 })],
+      bills: [
+        bill({ propertyId: "48", unitId: "102", amount: 75 }),
+        bill({ propertyId: "48", amount: 20 }),
+      ],
+      reserves: { "48": 500 },
+    });
+    expect(lines.map((l) => l.label)).toEqual(["Unit 1", "Unit 2", "Unit 3", "Not tied to a unit"]);
+    expect(lines[1]).toMatchObject({ key: "48:102", bills: 75, reserve: null });
+    // Rentvine payments only carry the building, so they can't be split by unit.
+    expect(lines[3]).toMatchObject({ key: "", received: 900, bills: 20 });
   });
 });

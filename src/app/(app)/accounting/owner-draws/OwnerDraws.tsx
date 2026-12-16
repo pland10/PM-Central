@@ -8,7 +8,7 @@ import type { NoteSummary } from "@/lib/work-order-notes-db";
 import { NotesCell } from "@/app/(app)/work-orders/NotesCell";
 import { NotesPanel } from "@/components/NotesPanel";
 import { notClearedCount, paymentDay, paymentStatus, paymentTotals, type DrawPayment } from "@/lib/owner-draw-payments";
-import { unitBreakdown, type DrawUnit, type DrawUnitRecord, type UnitCash, type UnitLine } from "@/lib/owner-draw-units";
+import { unitBreakdown, type DrawUnit, type DrawUnitRecord, type UnitLine } from "@/lib/owner-draw-units";
 
 // Accounting → Owner Draws table (replaces the monthly Owner Draws sheet).
 // Balance / Reserve / Unpaid bills come from Rentvine and can be edited for the
@@ -43,7 +43,6 @@ export function OwnerDraws({
   noteSummaries = {},
   payments,
   units = {},
-  unitCash,
   unitReserves,
   unitError,
   unitRecords = [],
@@ -60,11 +59,9 @@ export function OwnerDraws({
   payments?: Record<string, DrawPayment[]>;
   // Each owner's Rentvine properties; owners with 2+ get a per-unit breakdown.
   units?: Record<string, DrawUnit[]>;
-  // Live from Rentvine (current month): per property, this month's trust money
-  // in/out and its own reserve. Absent = not available.
-  unitCash?: Record<string, UnitCash>;
+  // Each property's own reserve, live from Rentvine (current month).
   unitReserves?: Record<string, number>;
-  unitError?: string; // why unitCash / unitReserves are missing
+  unitError?: string; // why unitReserves are missing
   // Numbers typed in for each unit this month (owners with 2+ units).
   unitRecords?: DrawUnitRecord[];
 }) {
@@ -86,6 +83,7 @@ export function OwnerDraws({
   const [openUnit, setOpenUnit] = useState<Record<string, boolean>>({}); // "pay:<pid>:<unit>" / "bills:<pid>:<unit>"
   const toggleUnit = (k: string) => setOpenUnit((o) => ({ ...o, [k]: !o[k] }));
   const [unitRecs, setUnitRecs] = useState(unitRecords);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({}); // owner → unit rows hidden
   const unitRec = (pid: string, propertyId: string) =>
     unitRecs.find((u) => u.portfolioId === pid && u.propertyId === propertyId);
   const [notes, setNotes] = useState(noteSummaries);
@@ -342,6 +340,17 @@ export function OwnerDraws({
                       >
                         {r.name}
                       </a>
+                      {(units[r.portfolioId]?.length ?? 0) >= 2 && (
+                        <button
+                          type="button"
+                          aria-label={`${collapsed[r.portfolioId] ? "Show" : "Hide"} units for ${r.name}`}
+                          aria-expanded={!collapsed[r.portfolioId]}
+                          onClick={() => setCollapsed((c) => ({ ...c, [r.portfolioId]: !c[r.portfolioId] }))}
+                          className="ml-1.5 rounded px-1 text-xs text-slate-500 hover:bg-slate-100 hover:text-ink"
+                        >
+                          {collapsed[r.portfolioId] ? "▸" : "▾"} {units[r.portfolioId].length} units
+                        </button>
+                      )}
                       {r.owners.length > 0 && r.owners.join(" & ") !== r.name && (
                         <div className="text-xs text-slate-500">{r.owners.join(" & ")}</div>
                       )}
@@ -487,11 +496,10 @@ export function OwnerDraws({
                       </td>
                     </tr>
                   )}
-                  {unitBreakdown({
+                  {!collapsed[r.portfolioId] && unitBreakdown({
                     units: units[r.portfolioId] ?? [],
                     payments: payments?.[r.portfolioId] ?? [],
                     bills: r.bills,
-                    cash: isCurrent ? unitCash : undefined,
                     reserves: isCurrent ? unitReserves : undefined,
                   }).map((u) => {
                     const stored = u.key ? unitRec(r.portfolioId, u.key) : undefined;
@@ -612,9 +620,8 @@ const TONE = {
 // One unit of a 2+ unit owner, as a complete row. Rentvine keeps one balance
 // per owner (its payout has no unit), so the unit's balance is typed in by
 // whoever does the draws; reserve and unpaid bills start from Rentvine's
-// figures for that unit and can be changed. Saved per month. Money in/out this
-// month (Rentvine ledger) is shown as a guide. Lock / Approve / Paid stay on
-// the owner row — Rentvine pays the owner once.
+// figures for that unit and can be changed. Saved per month. Lock / Approve /
+// Paid stay on the owner row — Rentvine pays the owner once.
 function UnitRows({
   line: u,
   stored,
@@ -665,11 +672,6 @@ function UnitRows({
         </td>
         <td className="px-3 py-2 text-right align-top">
           {input("balance", balance)}
-          {showMoney && u.moneyIn != null && (
-            <div className="mt-0.5 text-xs text-slate-500" title="This month in Rentvine, for this unit">
-              In {formatCurrencyCents(u.moneyIn)} · out {formatCurrencyCents(u.moneyOut ?? 0)}
-            </div>
-          )}
           {showMoney && u.payments.length > 0 && (
             <button
               type="button"
