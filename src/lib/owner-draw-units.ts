@@ -12,6 +12,14 @@ import { money, round2 } from "@/lib/owner-draws";
 
 export type DrawUnit = { id: string; street: string }; // bare Rentvine property id
 export type UnitCash = { moneyIn: number; moneyOut: number };
+// A unit's numbers typed in for a month (owner_draw_units). null = not entered.
+export type DrawUnitRecord = {
+  portfolioId: string;
+  propertyId: string;
+  balance: number | null;
+  reserve: number | null;
+  unpaid: number | null;
+};
 export type UnitLine = {
   key: string;
   label: string;

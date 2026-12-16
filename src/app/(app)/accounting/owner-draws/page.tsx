@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireFeature } from "@/config/features";
 import { buildDrawRows, isMonthKey, monthKeyET, prevMonthKey } from "@/lib/owner-draws";
-import { listDrawMonths, listDrawRecords } from "@/lib/owner-draws-db";
+import { listDrawMonths, listDrawRecords, listDrawUnitRecords } from "@/lib/owner-draws-db";
 import { loadOwnerDrawData } from "@/lib/owner-draws-rentvine";
 import { ownerDrawNoteSummaries } from "@/lib/owner-draw-notes-db";
 import { AccountingTabs } from "../AccountingTabs";
@@ -30,7 +30,7 @@ export default async function OwnerDrawsPage({ searchParams }: { searchParams: P
   // Payments received per owner (tenant money: only for people who may see it).
   const dataView = await getDataView();
 
-  const [live, records, previous, savedMonths, noteSummaries, payments, units] = await Promise.all([
+  const [live, records, previous, savedMonths, noteSummaries, payments, units, unitRecords] = await Promise.all([
     isCurrent ? loadOwnerDrawData(undefined, { fresh: params.refresh === "1", units: true }) : Promise.resolve(null),
     listDrawRecords(month),
     listDrawRecords(prevMonthKey(month)),
@@ -40,6 +40,7 @@ export default async function OwnerDrawsPage({ searchParams }: { searchParams: P
       ? loadDrawPayments(month, { includeOlderPending: isCurrent, tenantNames: dataView.tenantNames })
       : Promise.resolve(undefined),
     loadDrawUnits(),
+    listDrawUnitRecords(month).catch(() => []),
   ]);
 
   const rows = buildDrawRows({
@@ -77,6 +78,8 @@ export default async function OwnerDrawsPage({ searchParams }: { searchParams: P
         units={units}
         unitCash={live?.ok ? live.unitCash : undefined}
         unitReserves={live?.ok ? live.unitReserves : undefined}
+        unitError={live?.ok ? live.unitError : undefined}
+        unitRecords={unitRecords}
       />
     </div>
   );
