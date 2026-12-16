@@ -196,7 +196,7 @@ describe("OwnerDraws", () => {
     expect(red.className).toMatch(/text-red/);
   });
 
-  it("an owner with two units gets one sub-row per unit: money in/out, reserve, its own payments and bills", async () => {
+  it("an owner with two units gets a complete row per unit, typed in by hand and saved", async () => {
     const pay = (o: Partial<DrawPayment>): DrawPayment => ({
       id: "rvpay_1",
       kind: "rent",
@@ -238,26 +238,65 @@ describe("OwnerDraws", () => {
       },
       unitCash: { "84": { moneyIn: 3000, moneyOut: 282 }, "83": { moneyIn: 0, moneyOut: 500 } },
       unitReserves: { "84": 500, "83": 0 },
+      unitRecords: [{ portfolioId: "75", propertyId: "83", balance: 1000, reserve: null, unpaid: null }],
     });
     const main = screen.getByRole("row", { name: "Unit: Main" });
-    expect(within(main).getByTestId("unit-net-84")).toHaveTextContent("$2,718.00");
+    // Balance starts empty; reserve and unpaid bills start from Rentvine (unit's reserve, unit's bills).
+    expect(within(main).getByLabelText("Balance for Main")).toHaveValue("");
+    expect(within(main).getByLabelText("Reserve for Main")).toHaveValue("500.00");
+    expect(within(main).getByLabelText("Unpaid bills for Main")).toHaveValue("70.00");
+    expect(within(main).getByTestId("unit-due-84")).toHaveTextContent("");
     expect(main).toHaveTextContent("In $3,000.00 · out $282.00");
-    expect(within(main).getByTestId("unit-reserve-84")).toHaveTextContent("$500.00");
-    expect(within(main).getByTestId("unit-bills-84")).toHaveTextContent("$70.00");
+    // A saved number comes back when you return to the page.
     const cottage = screen.getByRole("row", { name: "Unit: Cottage" });
-    expect(within(cottage).getByTestId("unit-net-83")).toHaveTextContent("-$500.00");
+    expect(within(cottage).getByLabelText("Balance for Cottage")).toHaveValue("1,000.00");
+    expect(within(cottage).getByTestId("unit-due-83")).toHaveTextContent("$970.00"); // 1,000 − 0 − 30
+
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        record: rec(),
+        unitRecords: [
+          { portfolioId: "75", propertyId: "83", balance: 1000, reserve: null, unpaid: null },
+          { portfolioId: "75", propertyId: "84", balance: 1200, reserve: null, unpaid: null },
+        ],
+      }),
+    });
+    const bal = within(main).getByLabelText("Balance for Main");
+    await userEvent.type(bal, "1200");
+    await userEvent.tab();
+    expect(sentBodies()[0]).toEqual({ month: "2026-11", portfolioId: "75", propertyId: "84", action: "unitSet", field: "balance", value: 1200 });
+    expect(within(screen.getByRole("row", { name: "Unit: Main" })).getByTestId("unit-due-84")).toHaveTextContent("$630.00");
+    // The owner row checks the units against Rentvine's owner balance.
+    expect(within(rowOf("Grant Holdings")).getByTestId("units-check-75")).toHaveTextContent("Units $2,200.00 · $800.00 not split");
 
     // The unit's own links open only that unit's payments / bills.
     await userEvent.click(within(cottage).getByRole("button", { name: "1 payment" }));
-    const payList = screen.getByRole("list", { name: "Payments for Cottage" });
-    expect(within(payList).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(screen.getByRole("list", { name: "Payments for Cottage" })).getAllByRole("listitem")).toHaveLength(1);
     await userEvent.click(within(cottage).getByRole("button", { name: "1 bill" }));
-    const billList = screen.getByRole("list", { name: "Bills for Cottage" });
-    expect(within(billList).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Pest Control$30.00"]);
+    expect(within(screen.getByRole("list", { name: "Bills for Cottage" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Pest Control$30.00",
+    ]);
 
-    // One property: no unit rows; the old inline list is gone.
+    // One property: no unit rows.
     expect(screen.queryByRole("row", { name: "Unit: 1 Blue Sky Ct" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: /By unit/ })).not.toBeInTheDocument();
+  });
+
+  it("clearing a unit's number sends null (back to its default)", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ record: rec(), unitRecords: [] }) });
+    view({
+      units: { "75": [{ id: "84", street: "Main St" }, { id: "83", street: "Back St" }] },
+      unitRecords: [{ portfolioId: "75", propertyId: "84", balance: 50, reserve: null, unpaid: null }],
+    });
+    const input = screen.getByLabelText("Balance for Main St");
+    await userEvent.clear(input);
+    await userEvent.tab();
+    expect(sentBodies()[0]).toMatchObject({ propertyId: "84", action: "unitSet", field: "balance", value: null });
+  });
+
+  it("says why Rentvine's per-unit figures are missing", () => {
+    view({ units: { "75": [{ id: "84", street: "Main St" }, { id: "83", street: "Back St" }] }, unitError: "Rentvine property report failed (HTTP 400)." });
+    expect(screen.getByText(/Unit figures from Rentvine aren't available: Rentvine property report failed \(HTTP 400\)\./)).toBeInTheDocument();
   });
 
   it("unit rows leave out payments and money in for people who can't see tenant payments", () => {
@@ -266,7 +305,7 @@ describe("OwnerDraws", () => {
       unitCash: { "84": { moneyIn: 3000, moneyOut: 282 } },
     });
     const main = screen.getByRole("row", { name: "Unit: Main St" });
-    expect(within(main).queryByTestId("unit-net-84")).not.toBeInTheDocument();
+    expect(main).not.toHaveTextContent("In $");
     expect(within(main).queryByRole("button", { name: /payment/ })).not.toBeInTheDocument();
   });
 

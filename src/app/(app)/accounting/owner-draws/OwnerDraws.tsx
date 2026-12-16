@@ -8,7 +8,7 @@ import type { NoteSummary } from "@/lib/work-order-notes-db";
 import { NotesCell } from "@/app/(app)/work-orders/NotesCell";
 import { NotesPanel } from "@/components/NotesPanel";
 import { notClearedCount, paymentDay, paymentStatus, paymentTotals, type DrawPayment } from "@/lib/owner-draw-payments";
-import { unitBreakdown, type DrawUnit, type UnitCash, type UnitLine } from "@/lib/owner-draw-units";
+import { unitBreakdown, type DrawUnit, type DrawUnitRecord, type UnitCash, type UnitLine } from "@/lib/owner-draw-units";
 
 // Accounting → Owner Draws table (replaces the monthly Owner Draws sheet).
 // Balance / Reserve / Unpaid bills come from Rentvine and can be edited for the
@@ -45,6 +45,8 @@ export function OwnerDraws({
   units = {},
   unitCash,
   unitReserves,
+  unitError,
+  unitRecords = [],
 }: {
   month: string;
   months: string[];
@@ -62,6 +64,9 @@ export function OwnerDraws({
   // in/out and its own reserve. Absent = not available.
   unitCash?: Record<string, UnitCash>;
   unitReserves?: Record<string, number>;
+  unitError?: string; // why unitCash / unitReserves are missing
+  // Numbers typed in for each unit this month (owners with 2+ units).
+  unitRecords?: DrawUnitRecord[];
 }) {
   const router = useRouter();
   const [rows, setRows] = useState(initialRows);
@@ -80,6 +85,9 @@ export function OwnerDraws({
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
   const [openUnit, setOpenUnit] = useState<Record<string, boolean>>({}); // "pay:<pid>:<unit>" / "bills:<pid>:<unit>"
   const toggleUnit = (k: string) => setOpenUnit((o) => ({ ...o, [k]: !o[k] }));
+  const [unitRecs, setUnitRecs] = useState(unitRecords);
+  const unitRec = (pid: string, propertyId: string) =>
+    unitRecs.find((u) => u.portfolioId === pid && u.propertyId === propertyId);
   const [notes, setNotes] = useState(noteSummaries);
   const [notesFor, setNotesFor] = useState<DrawRow | null>(null);
 
@@ -98,9 +106,9 @@ export function OwnerDraws({
       try {
         const res = await fetch(`/api/accounting/owner-draws?month=${month}`);
         if (!res.ok || !alive) return;
-        const data = (await res.json().catch(() => ({}))) as { records?: DrawRecord[] };
+        const data = (await res.json().catch(() => ({}))) as { records?: DrawRecord[]; unitRecords?: DrawUnitRecord[] };
         if (!alive || !data.records) return;
-        const sig = JSON.stringify(data.records);
+        const sig = JSON.stringify([data.records, data.unitRecords ?? null]);
         if (sig === lastSig.current) return; // nothing changed since last poll
         lastSig.current = sig;
         const byId = new Map(data.records.map((r) => [r.portfolioId, r]));
@@ -113,6 +121,7 @@ export function OwnerDraws({
           return applied;
         });
         setRows(next);
+        if (data.unitRecords) setUnitRecs(data.unitRecords);
         // A row went back to live elsewhere — re-pull today's Rentvine figures.
         if (unfroze) router.refresh();
       } catch {
@@ -138,11 +147,13 @@ export function OwnerDraws({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ month, portfolioId: row.portfolioId, ...body }),
       });
-      const data = (await res.json().catch(() => ({}))) as { record?: DrawRecord; error?: string };
-      if (!res.ok || !data.record) {
+      const data = (await res.json().catch(() => ({}))) as { record?: DrawRecord | null; unitRecords?: DrawUnitRecord[]; error?: string };
+      if (!res.ok || (data.record === undefined && !data.unitRecords)) {
         setError(`${row.name}: ${data.error || "Couldn't save."}`);
         return false;
       }
+      if (data.unitRecords) setUnitRecs(data.unitRecords);
+      if (!data.record) return true;
       const wasFrozen = row.frozen;
       const next = applyRecord(row, data.record);
       setRows((rs) => rs.map((r) => (r.portfolioId === row.portfolioId ? next : r)));
@@ -168,6 +179,17 @@ export function OwnerDraws({
     if (target === current || (target === null && !row.figures.edited[field])) return;
     if (row.approvedAt && !window.confirm("Changing a number takes back the approval. Continue?")) return;
     await save(row, { action: "set", field, value: target });
+  }
+
+  // One unit's number: typed amount, or empty = back to its default.
+  async function setUnitNumber(row: DrawRow, line: UnitLine, field: Field, raw: string, stored: number | null) {
+    const value = raw.trim() === "" ? null : parseAmount(raw);
+    if (Number.isNaN(value)) {
+      setError(`${line.label}: "${raw}" isn't an amount.`);
+      return;
+    }
+    if (value === stored) return;
+    await save(row, { propertyId: line.key, action: "unitSet", field, value });
   }
 
   const shown = useMemo(() => {
@@ -276,6 +298,11 @@ export function OwnerDraws({
       {!isCurrent && (
         <p className="mb-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
           {monthLabel(month)} — showing what was saved that month. Live Rentvine numbers are only on the current month.
+        </p>
+      )}
+      {isCurrent && unitError && Object.values(units).some((l) => l.length >= 2) && (
+        <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Unit figures from Rentvine aren&apos;t available: {unitError} Units can still be filled in by hand.
         </p>
       )}
       {error && (
@@ -388,6 +415,7 @@ export function OwnerDraws({
                       >
                         {formatCurrencyCents(r.figures.due)}
                       </span>
+                      <UnitsCheck row={r} records={unitRecs.filter((u) => u.portfolioId === r.portfolioId)} units={units[r.portfolioId] ?? []} />
                     </td>
                     <td className="px-3 py-2 text-center align-top">
                       <input
@@ -465,17 +493,24 @@ export function OwnerDraws({
                     bills: r.bills,
                     cash: isCurrent ? unitCash : undefined,
                     reserves: isCurrent ? unitReserves : undefined,
-                  }).map((u) => (
-                    <UnitRows
-                      key={`u-${u.key || "other"}`}
-                      line={u}
-                      showMoney={!!payments}
-                      payOpen={!!openUnit[`pay:${r.portfolioId}:${u.key}`]}
-                      billsOpen={!!openUnit[`bills:${r.portfolioId}:${u.key}`]}
-                      onPay={() => toggleUnit(`pay:${r.portfolioId}:${u.key}`)}
-                      onBills={() => toggleUnit(`bills:${r.portfolioId}:${u.key}`)}
-                    />
-                  ))}
+                  }).map((u) => {
+                    const stored = u.key ? unitRec(r.portfolioId, u.key) : undefined;
+                    return (
+                      <UnitRows
+                        key={`u-${u.key || "other"}`}
+                        line={u}
+                        stored={stored}
+                        editable={!!u.key}
+                        disabled={r.locked || !!r.paidAt || !!busy[r.portfolioId]}
+                        onCommit={(field, raw) => setUnitNumber(r, u, field, raw, stored?.[field] ?? null)}
+                        showMoney={!!payments}
+                        payOpen={!!openUnit[`pay:${r.portfolioId}:${u.key}`]}
+                        billsOpen={!!openUnit[`bills:${r.portfolioId}:${u.key}`]}
+                        onPay={() => toggleUnit(`pay:${r.portfolioId}:${u.key}`)}
+                        onBills={() => toggleUnit(`bills:${r.portfolioId}:${u.key}`)}
+                      />
+                    );
+                  })}
                 </Fragment>
               );
             })}
@@ -574,11 +609,18 @@ const TONE = {
 // An owner with two or more units (e.g. a Main house and a Cottage): what each
 // unit brought in and owes this month. Rentvine still pays the owner one
 // distribution for all of them.
-// One unit of a 2+ unit owner: what it took in and paid out this month (no
-// owner payout — that has no unit), its own reserve, its unpaid bills, and its
-// own payments / bills lists. Due, Lock, Approve and Paid stay on the owner.
+// One unit of a 2+ unit owner, as a complete row. Rentvine keeps one balance
+// per owner (its payout has no unit), so the unit's balance is typed in by
+// whoever does the draws; reserve and unpaid bills start from Rentvine's
+// figures for that unit and can be changed. Saved per month. Money in/out this
+// month (Rentvine ledger) is shown as a guide. Lock / Approve / Paid stay on
+// the owner row — Rentvine pays the owner once.
 function UnitRows({
   line: u,
+  stored,
+  editable,
+  disabled,
+  onCommit,
   showMoney,
   payOpen,
   billsOpen,
@@ -586,6 +628,10 @@ function UnitRows({
   onBills,
 }: {
   line: UnitLine;
+  stored?: DrawUnitRecord;
+  editable: boolean;
+  disabled: boolean;
+  onCommit: (field: Field, raw: string) => void;
   showMoney: boolean;
   payOpen: boolean;
   billsOpen: boolean;
@@ -594,53 +640,62 @@ function UnitRows({
 }) {
   const id = u.key || "other";
   const notCleared = notClearedCount(u.payments);
+  const balance = stored?.balance ?? null;
+  const reserve = stored?.reserve ?? u.reserve;
+  const unpaid = stored?.unpaid ?? u.bills;
+  const due = balance == null ? null : round2(balance - (reserve ?? 0) - unpaid);
+  const input = (field: Field, value: number | null) =>
+    editable ? (
+      <NullableAmountInput
+        label={`${FIELD_LABEL[field]} for ${u.label}`}
+        value={value}
+        edited={stored?.[field] != null && field !== "balance"}
+        disabled={disabled}
+        onCommit={(raw) => onCommit(field, raw)}
+      />
+    ) : value != null ? (
+      <span className="tabular-nums">{formatCurrencyCents(value)}</span>
+    ) : null;
   return (
     <>
-      <tr aria-label={`Unit: ${u.label}`} className="bg-white text-xs text-slate-600">
-        <td className="py-1.5 pl-8 pr-3 align-top">
+      <tr aria-label={`Unit: ${u.label}`} className="bg-white text-sm">
+        <td className="py-2 pl-8 pr-3 align-top">
           <span className="text-slate-400">↳ </span>
           <span className="font-medium text-slate-700">{u.label}</span>
         </td>
-        <td className="px-3 py-1.5 text-right align-top">
-          {showMoney && u.net != null && (
-            <>
-              <div data-testid={`unit-net-${id}`} className={`font-medium tabular-nums ${u.net < 0 ? "text-red-600" : "text-ink"}`}>
-                {formatCurrencyCents(u.net)}
-              </div>
-              <div className="text-slate-500">
-                In {formatCurrencyCents(u.moneyIn ?? 0)} · out {formatCurrencyCents(u.moneyOut ?? 0)}
-              </div>
-            </>
+        <td className="px-3 py-2 text-right align-top">
+          {input("balance", balance)}
+          {showMoney && u.moneyIn != null && (
+            <div className="mt-0.5 text-xs text-slate-500" title="This month in Rentvine, for this unit">
+              In {formatCurrencyCents(u.moneyIn)} · out {formatCurrencyCents(u.moneyOut ?? 0)}
+            </div>
           )}
           {showMoney && u.payments.length > 0 && (
             <button
               type="button"
               onClick={onPay}
               title={notCleared ? `${notCleared} not cleared yet` : "All cleared"}
-              className={`block w-full text-right font-medium hover:underline ${notCleared ? "text-red-600" : "text-emerald-600"}`}
+              className={`mt-0.5 block w-full text-right text-xs font-medium hover:underline ${notCleared ? "text-red-600" : "text-emerald-600"}`}
             >
               {u.payments.length} {u.payments.length === 1 ? "payment" : "payments"}
             </button>
           )}
         </td>
-        <td className="px-3 py-1.5 text-right align-top">
-          {u.reserve != null && (
-            <span data-testid={`unit-reserve-${id}`} className="tabular-nums">
-              {formatCurrencyCents(u.reserve)}
-            </span>
-          )}
-        </td>
-        <td className="px-3 py-1.5 text-right align-top">
-          <span data-testid={`unit-bills-${id}`} className="tabular-nums">
-            {formatCurrencyCents(u.bills)}
-          </span>
+        <td className="px-3 py-2 text-right align-top">{input("reserve", reserve)}</td>
+        <td className="px-3 py-2 text-right align-top">
+          {input("unpaid", unpaid)}
           {u.billList.length > 0 && (
-            <button type="button" onClick={onBills} className="block w-full text-right text-brand-600 hover:underline">
+            <button type="button" onClick={onBills} className="mt-0.5 block w-full text-right text-xs text-brand-600 hover:underline">
               {u.billList.length} {u.billList.length === 1 ? "bill" : "bills"}
             </button>
           )}
         </td>
-        <td colSpan={5} />
+        <td className="px-3 py-2 text-right align-top">
+          <span data-testid={`unit-due-${id}`} className={`font-semibold tabular-nums ${due != null && due < 0 ? "text-red-600" : "text-ink"}`}>
+            {due == null ? "" : formatCurrencyCents(due)}
+          </span>
+        </td>
+        <td colSpan={4} />
       </tr>
       {((payOpen && showMoney) || billsOpen) && (
         <tr className="bg-slate-50">
@@ -653,6 +708,65 @@ function UnitRows({
         </tr>
       )}
     </>
+  );
+}
+
+// Under the owner's Due: do the units' typed balances add up to Rentvine's?
+function UnitsCheck({ row, records, units }: { row: DrawRow; records: DrawUnitRecord[]; units: DrawUnit[] }) {
+  if (units.length < 2) return null;
+  const ids = new Set(units.map((u) => u.id));
+  const entered = records.filter((u) => ids.has(u.propertyId) && u.balance != null);
+  if (entered.length === 0) return null;
+  const sum = round2(entered.reduce((s, u) => s + (u.balance ?? 0), 0));
+  const left = round2(row.figures.balance - sum);
+  return (
+    <div data-testid={`units-check-${row.portfolioId}`} className={`mt-0.5 text-xs ${left === 0 ? "text-emerald-700" : "text-amber-700"}`}>
+      Units {formatCurrencyCents(sum)}
+      {left === 0 ? " ✓" : ` · ${formatCurrencyCents(left)} not split`}
+    </div>
+  );
+}
+
+function NullableAmountInput({
+  label,
+  value,
+  edited,
+  disabled,
+  onCommit,
+}: {
+  label: string;
+  value: number | null;
+  edited: boolean;
+  disabled: boolean;
+  onCommit: (raw: string) => void;
+}) {
+  const shown = value == null ? "" : fmt2(value);
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      aria-label={label}
+      inputMode="decimal"
+      placeholder="—"
+      value={draft ?? shown}
+      disabled={disabled}
+      onFocus={() => setDraft(shown)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        const raw = draft ?? "";
+        setDraft(null);
+        if (raw !== shown) onCommit(raw);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        if (e.key === "Escape") {
+          setDraft(shown);
+          (e.target as HTMLInputElement).blur();
+        }
+      }}
+      className={`w-28 rounded border px-2 py-1 text-right tabular-nums disabled:bg-transparent disabled:text-slate-700 ${
+        edited ? "border-amber-400 bg-amber-50" : "border-slate-200"
+      }`}
+    />
   );
 }
 

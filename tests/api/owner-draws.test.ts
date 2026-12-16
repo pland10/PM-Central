@@ -12,6 +12,8 @@ vi.mock("@/lib/owner-draws-db", () => ({
   setDrawOverride: vi.fn(async () => {}),
   setDrawStatus: vi.fn(async () => {}),
   setDrawLock: vi.fn(async () => {}),
+  setDrawUnitValue: vi.fn(async () => {}),
+  listDrawUnitRecords: vi.fn(async () => []),
 }));
 vi.mock("@/lib/owner-draws-rentvine", () => ({ loadOwnerDrawData: vi.fn() }));
 
@@ -237,5 +239,53 @@ describe("POST /api/accounting/owner-draws", () => {
   it("is hidden from people without Accounting", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue({ id: "u3", email: "x@y.com", role: "user" } as never);
     expect((await post({ month: MONTH, portfolioId: "75", action: "paid" })).status).toBe(404);
+  });
+
+  describe("unit rows (owners with 2+ units)", () => {
+    beforeEach(() => {
+      asCoordinator();
+      vi.mocked(db.getDrawRecord).mockResolvedValue(rec());
+    });
+
+    it("saves one unit's number for the month and returns the month's unit records", async () => {
+      vi.mocked(db.listDrawUnitRecords).mockResolvedValue([
+        { portfolioId: "75", propertyId: "84", balance: 1200, reserve: null, unpaid: null },
+      ]);
+      const res = await post({ month: MONTH, portfolioId: "75", propertyId: "84", action: "unitSet", field: "balance", value: 1200.456 });
+      expect(res.status).toBe(200);
+      expect(db.setDrawUnitValue).toHaveBeenCalledWith(MONTH, "75", "84", "balance", 1200.46, "JR");
+      const body = await res.json();
+      expect(body.unitRecords).toEqual([{ portfolioId: "75", propertyId: "84", balance: 1200, reserve: null, unpaid: null }]);
+      expect(body.record).toBeTruthy();
+    });
+
+    it("null puts a unit number back to its default", async () => {
+      await post({ month: MONTH, portfolioId: "75", propertyId: "84", action: "unitSet", field: "reserve", value: null });
+      expect(db.setDrawUnitValue).toHaveBeenCalledWith(MONTH, "75", "84", "reserve", null, "JR");
+    });
+
+    it("refuses a missing unit, a bad field or a bad amount", async () => {
+      expect((await post({ month: MONTH, portfolioId: "75", action: "unitSet", field: "balance", value: 1 })).status).toBe(400);
+      expect((await post({ month: MONTH, portfolioId: "75", propertyId: "84", action: "unitSet", field: "due", value: 1 })).status).toBe(400);
+      expect((await post({ month: MONTH, portfolioId: "75", propertyId: "84", action: "unitSet", field: "balance", value: "x" })).status).toBe(400);
+      expect(db.setDrawUnitValue).not.toHaveBeenCalled();
+    });
+
+    it("won't change a unit once the owner is locked or paid", async () => {
+      vi.mocked(db.getDrawRecord).mockResolvedValue(rec({ lockedAt: "2026-12-01T00:00:00Z" }));
+      expect((await post({ month: MONTH, portfolioId: "75", propertyId: "84", action: "unitSet", field: "balance", value: 1 })).status).toBe(409);
+      vi.mocked(db.getDrawRecord).mockResolvedValue(rec({ paidAt: "2026-12-01T00:00:00Z" }));
+      expect((await post({ month: MONTH, portfolioId: "75", propertyId: "84", action: "unitSet", field: "balance", value: 1 })).status).toBe(409);
+      expect(db.setDrawUnitValue).not.toHaveBeenCalled();
+    });
+
+    it("the poll also returns the month's unit records, so edits show on other screens", async () => {
+      vi.mocked(db.listDrawUnitRecords).mockResolvedValue([
+        { portfolioId: "75", propertyId: "83", balance: null, reserve: 0, unpaid: null },
+      ]);
+      const res = await GET(new NextRequest(`https://pmilighthouse.app/api/accounting/owner-draws?month=${MONTH}`));
+      const body = await res.json();
+      expect(body.unitRecords).toEqual([{ portfolioId: "75", propertyId: "83", balance: null, reserve: 0, unpaid: null }]);
+    });
   });
 });
