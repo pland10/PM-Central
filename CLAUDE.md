@@ -36,15 +36,16 @@ Flow is **feature branch → `dev` → `main`**. `main` is production
 dispatches (e.g. the admin Data page Refresh buttons) also require the workflow
 to be on `main`.
 
-Claude **always opens the pull requests**:
-1. Open the **feature → `dev`** PR for the change.
-2. Once it's on `dev`, open the **`dev` → `main`** promotion PR.
+Claude **always opens the pull requests and merges them itself — no need to
+ask** (the user's standing instruction, Dec 2026):
+1. Open the **feature → `dev`** PR, wait for CI, merge it once green.
+2. Then open the **`dev` → `main`** promotion PR, wait for CI, merge it once
+   green. List every PR it carries (including other sessions' work on `dev`)
+   in its body and tell the user what shipped.
 
-Claude **performs the merges** (both feature → `dev` and `dev` → `main`), but
-**always asks the user for approval first and merges only after they say yes** —
-every merge, including the final `dev` → `main` to production. Never merge
-without asking first, never leave a promotion for the user to open manually,
-and never push straight to `dev` or `main`.
+Never merge on red CI or with a conflict, never leave a promotion for the user
+to open manually, and never push straight to `dev` or `main`. If the user asks
+to hold a change, don't merge it.
 
 **Hosting: production is on Vercel; dev is still on Railway** (until dev moves
 to Vercel Preview — see `DEPLOY-VERCEL.md`). Both auto-deploy their branch
