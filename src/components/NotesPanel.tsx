@@ -98,6 +98,18 @@ export function NotesPanel({
     };
   }, [api, listQuery]);
 
+  // Esc closes the pane — unless something inside used it first (the @mention
+  // list or the Email to list close themselves and mark the key as handled).
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) closeRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const canModify = (n: WorkOrderNote) =>
     canModerate || (!!me && !!n.authorEmail && me.toLowerCase() === n.authorEmail.toLowerCase());
 
@@ -412,7 +424,12 @@ function RecipientPicker({
     const onDown = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    // Handled here, so the notes pane's own Esc (on window) leaves itself open.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setOpen(false);
+    };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {

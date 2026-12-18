@@ -80,6 +80,27 @@ const wo = { id: "abc", number: "100480", issue: "Garage door wire broke" };
 const posts = () => fetchMock.mock.calls.filter((c) => c[1]?.method === "POST").map((c) => JSON.parse(String(c[1].body)));
 
 describe("WorkOrderNotes", () => {
+  it("Esc closes the notes pane", async () => {
+    const onClose = vi.fn();
+    render(<WorkOrderNotes wo={wo} onClose={onClose} />);
+    await screen.findByText("Called the vendor");
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("Esc with the Email to list open just closes the list", async () => {
+    const onClose = vi.fn();
+    render(<WorkOrderNotes wo={wo} onClose={onClose} />);
+    await screen.findByText("Called the vendor");
+    await userEvent.click(screen.getByRole("button", { name: "Email to" }));
+    expect(screen.getByRole("button", { name: "Email to" }).getAttribute("aria-expanded")).toBe("true");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Email to" }).getAttribute("aria-expanded")).toBe("false");
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the existing notes with who wrote them", async () => {
     render(<WorkOrderNotes wo={wo} onClose={() => {}} />);
     expect(await screen.findByText("Called the vendor")).toBeTruthy();
