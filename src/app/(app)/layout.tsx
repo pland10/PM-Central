@@ -14,6 +14,7 @@ import { ENV_INDICATOR, IDLE_LOGOUT_MINUTES } from "@/config/environment";
 import { IdleLogout } from "@/components/IdleLogout";
 import { MobileNav, type MobileNavSection } from "./MobileNav";
 import { SidebarFooter } from "@/components/SidebarFooter";
+import { TopRefreshButton } from "@/components/TopRefreshButton";
 import { CollapsibleSidebar } from "@/components/CollapsibleSidebar";
 import { NAV_SECTIONS_COOKIE, SIDEBAR_COOKIE, parseClosedSections, sectionId } from "@/lib/sidebar";
 import { NavSection } from "@/components/NavSection";
@@ -233,6 +234,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
           {user ? (
             <div className="flex shrink-0 items-center gap-3">
+              <TopRefreshButton />
               <div className="text-right leading-tight">
                 <div className="text-sm font-medium text-white">{user.name}</div>
                 {user.role !== "user" && (
@@ -248,7 +250,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <SignOutButton dark />
             </div>
           ) : (
-            <div className="text-sm font-medium text-white">pland10</div>
+            <div className="flex shrink-0 items-center gap-3">
+              <TopRefreshButton />
+              <div className="text-sm font-medium text-white">pland10</div>
+            </div>
           )}
         </header>
         {/* Padding lives inside the scroller (not on it) so sticky table headers
