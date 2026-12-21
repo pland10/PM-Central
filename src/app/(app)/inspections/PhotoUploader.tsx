@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { shrinkForUpload } from "@/lib/photo-shrink-client";
 import { useRouter } from "next/navigation";
+import { TakePhotoButton } from "@/components/TakePhotoButton";
 
 export function PhotoUploader({ inspectionId }: { inspectionId: number }) {
   const router = useRouter();
@@ -12,7 +13,10 @@ export function PhotoUploader({ inspectionId }: { inspectionId: number }) {
   const [error, setError] = useState("");
 
   async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
+    await upload(Array.from(e.target.files ?? []));
+  }
+
+  async function upload(files: File[]) {
     if (!files.length) return;
     setError("");
     setBusy(true);
@@ -63,7 +67,7 @@ export function PhotoUploader({ inspectionId }: { inspectionId: number }) {
     : "+ Add photos";
 
   return (
-    <div>
+    <div className="flex flex-wrap items-center gap-2">
       <input
         ref={inputRef}
         type="file"
@@ -79,7 +83,8 @@ export function PhotoUploader({ inspectionId }: { inspectionId: number }) {
       >
         {label}
       </button>
-      {error && <span className="ml-2 text-sm text-red-600">{error}</span>}
+      <TakePhotoButton disabled={busy} onFiles={(files) => void upload(files)} />
+      {error && <span className="text-sm text-red-600">{error}</span>}
     </div>
   );
 }

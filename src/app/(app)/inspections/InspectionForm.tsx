@@ -1,5 +1,6 @@
 "use client";
 
+import { TakePhotoButton } from "@/components/TakePhotoButton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { shrinkForUpload } from "@/lib/photo-shrink-client";
 import { useRouter } from "next/navigation";
@@ -440,6 +441,7 @@ export function InspectionForm({ initial }: { initial?: InspectionDetail }) {
           >
             + Add photos
           </button>
+          <TakePhotoButton className="ml-2 rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50" onFiles={addPhotoFiles} />
           {photos.length > 0 && (
             <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
               {photos.map((p, i) => (
@@ -510,11 +512,13 @@ export function InspectionForm({ initial }: { initial?: InspectionDetail }) {
     setChecklist((c) => c.filter((_, idx) => idx !== i));
   }
   function addPhotos(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
+    addPhotoFiles(Array.from(e.target.files ?? []));
+    if (photoInputRef.current) photoInputRef.current.value = "";
+  }
+  function addPhotoFiles(files: File[]) {
     if (files.length) {
       setPhotos((p) => [...p, ...files.map((f) => ({ file: f, url: URL.createObjectURL(f) }))]);
     }
-    if (photoInputRef.current) photoInputRef.current.value = "";
   }
   function removePhoto(i: number) {
     setPhotos((p) => {
