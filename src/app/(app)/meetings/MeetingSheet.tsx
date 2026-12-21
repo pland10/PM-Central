@@ -38,6 +38,9 @@ function prettyDate(iso: string): string {
   return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
 
+// Stable default, so "did the server send new data?" compares like with like.
+const NO_PENDING: Record<string, number> = {};
+
 export function MeetingSheet({
   header,
   date,
@@ -46,7 +49,8 @@ export function MeetingSheet({
   squatterWatch,
   removed,
   canCreateLsTask = false,
-  lsPending = {},
+  lsPending = NO_PENDING,
+  loadedAt,
 }: {
   header?: ReactNode;
   date: string;
@@ -57,6 +61,9 @@ export function MeetingSheet({
   canCreateLsTask?: boolean; // "+ LS task" on each house (meeting editors)
   // LS tasks per house still waiting to be added in LeadSimple (Meetings → LS tasks).
   lsPending?: Record<string, number>;
+  // When the server rendered this data (ms). A copy older than a few seconds
+  // came from the browser's page cache, so it's refreshed on open.
+  loadedAt?: number;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -71,6 +78,36 @@ export function MeetingSheet({
     Object.fromEntries([...rentals, ...squatterWatch].map((r) => [r.id, r.woNeeded]))
   );
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+
+  // Fresh server data (router.refresh, or coming back to the page): take it for
+  // every note you haven't touched; keep whatever you're in the middle of typing.
+  const [seen, setSeen] = useState({ rentals, squatterWatch, lsPending });
+  if (seen.rentals !== rentals || seen.squatterWatch !== squatterWatch || seen.lsPending !== lsPending) {
+    const before = Object.fromEntries([...seen.rentals, ...seen.squatterWatch].map((r) => [r.id, r.note]));
+    const rows = [...rentals, ...squatterWatch];
+    setSeen({ rentals, squatterWatch, lsPending });
+    setNotes((n) => {
+      const out = { ...n };
+      for (const r of rows) if ((n[r.id] ?? "") === (before[r.id] ?? "")) out[r.id] = r.note;
+      return out;
+    });
+    setWoNeeded(Object.fromEntries(rows.map((r) => [r.id, r.woNeeded])));
+    setLsWaiting(lsPending);
+  }
+
+  // Never show a stale copy: the browser's page cache (going back, or the app's
+  // router cache) can hand back this page as it was on an earlier visit, without
+  // the notes saved since. Fetch fresh data when that happens.
+  useEffect(() => {
+    if (loadedAt && Date.now() - loadedAt > 5_000) router.refresh();
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) router.refresh();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+    // Once per open; loadedAt is fixed for this copy of the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     try {
