@@ -8,8 +8,10 @@ import { nameMismatch } from "@/lib/ls-todo";
 // (starts as the house's meeting note). LeadSimple's API can't create manual
 // tasks, so it's saved to Meetings → LS tasks, where they're created in
 // LeadSimple from the browser. Remembers the last person picked on this device.
-// With `existing`, edits a waiting task instead (from the LS tasks tab). Warns
-// when the text starts with someone else's name ("JASPER: …").
+// After saving, "Add another task" adds more for the same house (same or
+// different text, one person each). With `existing`, edits a waiting task
+// instead (from the LS tasks tab). Warns when the text starts with someone
+// else's name ("JASPER: …").
 
 export type EditableTask = { id: number; what: string; assigneeId: string; dueDate: string; priority: string; linkTo: string };
 
@@ -61,6 +63,8 @@ export function LsTaskDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  // Everything added for this house while the popup is open (person + text).
+  const [added, setAdded] = useState<{ who: string; what: string }[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -114,6 +118,7 @@ export function LsTaskDialog({
         onClose();
         return;
       }
+      setAdded((a) => [...a, { who: users?.find((u) => u.id === userId)?.name ?? "Someone", what: what.trim() }]);
       setSaved(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't save it.");
@@ -123,20 +128,41 @@ export function LsTaskDialog({
   }
 
   const input = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm";
+  // Another task for the same house: keep the text, date, priority and link
+  // (often the same task for someone else), and pick the person again.
+  function addAnother() {
+    setUserId("");
+    setError("");
+    setSaved(false);
+  }
+
   if (saved) {
     return (
       <Modal
-        title="LeadSimple task saved"
+        title={added.length > 1 ? `${added.length} LeadSimple tasks saved` : "LeadSimple task saved"}
         onClose={onClose}
         footer={
-          <button type="button" onClick={onClose} className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white">
-            Done
-          </button>
+          <>
+            <button type="button" onClick={addAnother} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm">
+              Add another task
+            </button>
+            <button type="button" onClick={onClose} className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white">
+              Done
+            </button>
+          </>
         }
       >
         <p>
-          The task for <strong>{label}</strong> is waiting on the LS tasks tab, ready to be created in LeadSimple.
+          {added.length > 1 ? "These tasks" : "The task"} for <strong>{label}</strong> {added.length > 1 ? "are" : "is"} waiting on
+          the LS tasks tab, ready to be created in LeadSimple.
         </p>
+        <ul aria-label={`Added for ${label}`} className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-slate-700">
+          {added.map((a, i) => (
+            <li key={i}>
+              <span className="font-medium">{a.who}</span>: {a.what}
+            </li>
+          ))}
+        </ul>
         <a href="/meetings/ls-tasks" className="mt-2 inline-block text-brand-600 hover:underline">
           Go to LS tasks
         </a>
