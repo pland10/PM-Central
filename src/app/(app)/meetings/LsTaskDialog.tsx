@@ -20,7 +20,6 @@ const LINKS = [
   ["tenant", "Tenant deal"],
   ["none", "No link"],
 ] as const;
-const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 function remembered(): string {
   try {
@@ -51,7 +50,7 @@ export function LsTaskDialog({
 }) {
   const [users, setUsers] = useState<{ id: string; name: string }[] | null>(null);
   const [userId, setUserId] = useState(existing?.assigneeId ?? "");
-  const [date, setDate] = useState(existing?.dueDate ?? addDays(today, 7));
+  const [date, setDate] = useState(existing?.dueDate ?? today); // due the day it's created unless changed
   const [priority, setPriority] = useState<(typeof PRIORITIES)[number]>(
     (PRIORITIES as readonly string[]).includes(existing?.priority ?? "") ? (existing!.priority as (typeof PRIORITIES)[number]) : "P2"
   );

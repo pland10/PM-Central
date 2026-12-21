@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 const open = () =>
-  render(<LsTaskDialog propertyId="p1" label="12 Oak Ave" note="Fix the gutter" meetingDate="2026-12-07" today="2026-12-07" onClose={() => {}} />);
+  render(<LsTaskDialog propertyId="p1" label="12 Oak Ave" note="Fix the gutter" meetingDate="2026-12-07" today="2026-12-08" onClose={() => {}} />);
 
 describe("LsTaskDialog", () => {
   it("asks who, due date and priority (P1/P2/P3), with the meeting note as the task", async () => {
@@ -29,7 +29,7 @@ describe("LsTaskDialog", () => {
     expect(within(dialog).getByRole("heading", { name: /12 Oak Ave/ })).toBeInTheDocument();
     expect(within(dialog).getByLabelText(/what/i)).toHaveValue("Fix the gutter");
     expect(await within(dialog).findByRole("option", { name: "Pam" })).toBeInTheDocument();
-    expect(within(dialog).getByLabelText(/due/i)).toHaveValue("2026-12-14"); // a week out by default
+    expect(within(dialog).getByLabelText(/due/i)).toHaveValue("2026-12-08"); // the day it's created, by default
     expect(within(dialog).getByRole("radio", { name: "P2" })).toBeChecked();
     expect(within(dialog).getAllByRole("radio", { name: /^P\d$/ }).map((r) => r.getAttribute("value"))).toEqual(["P1", "P2", "P3"]);
     // Linked to the owner deal unless changed.
@@ -52,7 +52,7 @@ describe("LsTaskDialog", () => {
     expect(JSON.parse(post[1].body)).toEqual({
       propertyId: "p1",
       userId: "u2",
-      date: "2026-12-14",
+      date: "2026-12-08",
       priority: "P1",
       what: "Fix the gutter",
       meetingDate: "2026-12-07",
