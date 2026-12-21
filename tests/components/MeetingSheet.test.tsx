@@ -240,8 +240,8 @@ describe("MeetingSheet — LeadSimple task button", () => {
     await user.click(screen.getByRole("button", { name: "LS task for 1 A St" }));
     const dialog = screen.getByRole("dialog");
     await within(dialog).findByRole("option", { name: "Ann" });
-    await user.selectOptions(within(dialog).getByLabelText(/for/i), "u1");
-    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+    await user.selectOptions(within(dialog).getByLabelText("For"), "u1");
+    await user.click(within(dialog).getByRole("button", { name: "Save for LeadSimple" }));
     expect(await screen.findByText(/✓ LS task \(1\)/)).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
