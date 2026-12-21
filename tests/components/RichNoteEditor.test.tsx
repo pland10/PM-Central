@@ -50,6 +50,17 @@ describe("RichNoteEditor", () => {
     expect(html).toContain('src="https://s.co/notes/a.png"');
   });
 
+  it("a photo taken with Take photo is uploaded and inserted", async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 201, json: async () => ({ url: "https://s.co/notes/cam.jpg" }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<RichNoteEditor ariaLabel="New note" onChange={onChange} />);
+    await user.upload(screen.getByLabelText("Take photo"), new File([new Uint8Array(10)], "cam.jpg", { type: "image/jpeg" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange.mock.calls.at(-1)![0]).toContain('src="https://s.co/notes/cam.jpg"');
+  });
+
   it("uploads a PDF and adds it as a link with its name (not as a picture)", async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
