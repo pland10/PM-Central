@@ -240,8 +240,8 @@ describe("MeetingSheet — LeadSimple task button", () => {
     await user.click(screen.getByRole("button", { name: "LS task for 1 A St" }));
     const dialog = screen.getByRole("dialog");
     await within(dialog).findByRole("option", { name: "Ann" });
-    await user.selectOptions(within(dialog).getByLabelText(/for/i), "u1");
-    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+    await user.selectOptions(within(dialog).getByLabelText("For"), "u1");
+    await user.click(within(dialog).getByRole("button", { name: "Save for LeadSimple" }));
     expect(await screen.findByText(/✓ LS task \(1\)/)).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
@@ -249,5 +249,47 @@ describe("MeetingSheet — LeadSimple task button", () => {
   it("no button without edit access", () => {
     render(<MeetingSheet date="2026-11-23" dateOptions={["2026-11-23"]} rentals={[row({ id: "a", label: "1 A St" })]} squatterWatch={[]} removed={[]} />);
     expect(screen.queryByRole("button", { name: /LS task/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("MeetingSheet — never stale after navigating away and back", () => {
+  const sheet = (rows: MeetingRow[], loadedAt?: number) => (
+    <MeetingSheet date="2026-11-16" dateOptions={["2026-11-16"]} rentals={rows} squatterWatch={[]} removed={[]} loadedAt={loadedAt} />
+  );
+
+  it("a copy of the page from an earlier visit fetches fresh data when it opens", () => {
+    render(sheet([row({ id: "a", label: "1 A St" })], Date.now() - 60_000));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("a freshly loaded page doesn't fetch again", () => {
+    render(sheet([row({ id: "a", label: "1 A St" })], Date.now()));
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("coming back with the browser's back button fetches fresh data", () => {
+    render(sheet([row({ id: "a", label: "1 A St" })], Date.now()));
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("fresh data replaces notes you haven't touched, and keeps what you're typing", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      sheet([row({ id: "a", label: "1 A St", note: "old" }), row({ id: "b", label: "2 B St", note: "old b" })], Date.now())
+    );
+    const b = screen.getByLabelText("Notes for 2 B St");
+    await user.clear(b);
+    await user.type(b, "typing now");
+    rerender(sheet([row({ id: "a", label: "1 A St", note: "saved last visit" }), row({ id: "b", label: "2 B St", note: "old b" })], Date.now()));
+    expect(screen.getByLabelText("Notes for 1 A St")).toHaveValue("saved last visit");
+    expect(screen.getByLabelText("Notes for 2 B St")).toHaveValue("typing now");
+  });
+
+  it("fresh data also updates the WO needed ticks", () => {
+    const { rerender } = render(sheet([row({ id: "a", label: "1 A St" })], Date.now()));
+    expect(screen.getByLabelText("Work order needed for 1 A St")).not.toBeChecked();
+    rerender(sheet([row({ id: "a", label: "1 A St", woNeeded: true })], Date.now()));
+    expect(screen.getByLabelText("Work order needed for 1 A St")).toBeChecked();
   });
 });

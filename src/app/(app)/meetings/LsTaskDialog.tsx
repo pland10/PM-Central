@@ -8,8 +8,8 @@ import { nameMismatch } from "@/lib/ls-todo";
 // (starts as the house's meeting note). LeadSimple's API can't create manual
 // tasks, so it's saved to Meetings → LS tasks, where they're created in
 // LeadSimple from the browser. Remembers the last person picked on this device.
-// After saving, "Add another task" adds more for the same house (same or
-// different text, one person each). With `existing`, edits a waiting task
+// "Save & add another" (or "Add another task" after saving) adds more for the
+// same house (same or different text, one person each). With `existing`, edits a waiting task
 // instead (from the LS tasks tab). Warns when the text starts with someone
 // else's name ("JASPER: …").
 
@@ -91,7 +91,7 @@ export function LsTaskDialog({
   const mismatch = users && userId ? nameMismatch(what, userId, users) : null;
   const suggested = mismatch ? users?.find((u) => u.id === mismatch.suggest) : undefined;
 
-  async function create() {
+  async function create(andAnother = false) {
     if (!userId) return setError("Pick who it's for.");
     if (!what.trim()) return setError("Say what the task is.");
     setBusy(true);
@@ -119,7 +119,8 @@ export function LsTaskDialog({
         return;
       }
       setAdded((a) => [...a, { who: users?.find((u) => u.id === userId)?.name ?? "Someone", what: what.trim() }]);
-      setSaved(true);
+      if (andAnother) setUserId(""); // stay on the form for the next one
+      else setSaved(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't save it.");
     } finally {
@@ -135,6 +136,16 @@ export function LsTaskDialog({
     setError("");
     setSaved(false);
   }
+
+  const addedList = (
+    <ul aria-label={`Added for ${label}`} className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-slate-700">
+      {added.map((a, i) => (
+        <li key={i}>
+          <span className="font-medium">{a.who}</span>: {a.what}
+        </li>
+      ))}
+    </ul>
+  );
 
   if (saved) {
     return (
@@ -156,13 +167,7 @@ export function LsTaskDialog({
           {added.length > 1 ? "These tasks" : "The task"} for <strong>{label}</strong> {added.length > 1 ? "are" : "is"} waiting on
           the LS tasks tab, ready to be created in LeadSimple.
         </p>
-        <ul aria-label={`Added for ${label}`} className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-slate-700">
-          {added.map((a, i) => (
-            <li key={i}>
-              <span className="font-medium">{a.who}</span>: {a.what}
-            </li>
-          ))}
-        </ul>
+        {addedList}
         <a href="/meetings/ls-tasks" className="mt-2 inline-block text-brand-600 hover:underline">
           Go to LS tasks
         </a>
@@ -178,11 +183,21 @@ export function LsTaskDialog({
       footer={
         <>
           <button type="button" onClick={onClose} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm">
-            Cancel
+            {added.length ? "Done" : "Cancel"}
           </button>
+          {!existing && (
+            <button
+              type="button"
+              onClick={() => create(true)}
+              disabled={busy || users === null}
+              className="rounded-md border border-brand-600 px-3 py-1.5 text-sm font-semibold text-brand-700 disabled:opacity-50"
+            >
+              Save &amp; add another
+            </button>
+          )}
           <button
             type="button"
-            onClick={create}
+            onClick={() => create()}
             disabled={busy || users === null}
             className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
           >
@@ -192,6 +207,12 @@ export function LsTaskDialog({
       }
     >
       <div className="space-y-3">
+        {added.length > 0 && (
+          <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+            Saved so far — pick the next person, or change the text:
+            {addedList}
+          </div>
+        )}
         <div>
           <label className="mb-1 block text-xs font-semibold text-slate-600" htmlFor="lst-what">
             What
