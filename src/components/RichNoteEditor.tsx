@@ -8,6 +8,7 @@ import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import Placeholder from "@tiptap/extension-placeholder";
 import { shrinkForUpload } from "@/lib/photo-shrink-client";
+import { TakePhotoButton } from "@/components/TakePhotoButton";
 import { mentionExtension, mentionEmails } from "@/components/note-mention";
 import type { StaffMember } from "@/lib/work-order-notes";
 
@@ -222,6 +223,7 @@ export default function RichNoteEditor({
         >
           📎 Picture / PDF
         </button>
+        <TakePhotoButton className={tb(false)} onFiles={(files) => void insertPictures(files)} />
         <input
           ref={fileRef}
           type="file"

@@ -1,5 +1,6 @@
 "use client";
 
+import { TakePhotoButton } from "@/components/TakePhotoButton";
 import { useEffect, useRef, useState } from "react";
 import { shrinkForUpload } from "@/lib/photo-shrink-client";
 import { useRouter } from "next/navigation";
@@ -438,6 +439,7 @@ export function MoveInForm({ initial }: { initial?: InspectionDetail }) {
         >
           + Add photos
         </button>
+        <TakePhotoButton className="ml-2 rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50" onFiles={(files) => addFiles("", files)} />
         {photos.some((p) => !p.label) && (
           <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
             {photos.map((p, i) => (!p.label ? (
@@ -604,6 +606,10 @@ function ItemRow({
                 }}
               />
             </label>
+            <TakePhotoButton
+              className="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              onFiles={(files) => onAddPhotos?.(files)}
+            />
             <span className="text-[11px] text-slate-400">Serial / model plate or label</span>
           </div>
           {photos.length > 0 && (
