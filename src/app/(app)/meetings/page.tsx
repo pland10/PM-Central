@@ -117,6 +117,7 @@ export default async function MeetingsPage({
         removed={removedRows}
         canCreateLsTask={canCreateLsTask}
         lsPending={lsPending}
+        loadedAt={Date.now()}
       />
     </div>
   );

@@ -43,10 +43,10 @@ describe("LsTaskDialog", () => {
     open();
     const dialog = screen.getByRole("dialog");
     await within(dialog).findByRole("option", { name: "Pam" });
-    await user.selectOptions(within(dialog).getByLabelText(/for/i), "u2");
+    await user.selectOptions(within(dialog).getByLabelText("For"), "u2");
     await user.click(within(dialog).getByRole("radio", { name: "P1" }));
     await user.click(within(dialog).getByRole("radio", { name: /tenant deal/i }));
-    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+    await user.click(within(dialog).getByRole("button", { name: "Save for LeadSimple" }));
     const post = fetchMock.mock.calls.find((c) => c[1]?.method === "POST")!;
     expect(post[0]).toBe("/api/meetings/ls-task");
     expect(JSON.parse(post[1].body)).toEqual({
@@ -71,19 +71,19 @@ describe("LsTaskDialog", () => {
     );
     let dialog = screen.getByRole("dialog");
     await within(dialog).findByRole("option", { name: "Pam" });
-    await user.selectOptions(within(dialog).getByLabelText(/for/i), "u2");
+    await user.selectOptions(within(dialog).getByLabelText("For"), "u2");
     await user.click(within(dialog).getByRole("radio", { name: "P1" }));
-    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+    await user.click(within(dialog).getByRole("button", { name: "Save for LeadSimple" }));
     await screen.findByText(/waiting on the LS tasks tab/i);
 
     // Same text for someone else: the form comes back with everything but the person.
     await user.click(screen.getByRole("button", { name: "Add another task" }));
     dialog = screen.getByRole("dialog");
     expect(within(dialog).getByLabelText(/what/i)).toHaveValue("Fix the gutter");
-    expect(within(dialog).getByLabelText(/for/i)).toHaveValue("");
+    expect(within(dialog).getByLabelText("For")).toHaveValue("");
     expect(within(dialog).getByRole("radio", { name: "P1" })).toBeChecked();
-    await user.selectOptions(within(dialog).getByLabelText(/for/i), "u1");
-    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+    await user.selectOptions(within(dialog).getByLabelText("For"), "u1");
+    await user.click(within(dialog).getByRole("button", { name: "Save for LeadSimple" }));
     await screen.findByText(/waiting on the LS tasks tab/i);
 
     // A different task.
@@ -91,8 +91,8 @@ describe("LsTaskDialog", () => {
     dialog = screen.getByRole("dialog");
     await user.clear(within(dialog).getByLabelText(/what/i));
     await user.type(within(dialog).getByLabelText(/what/i), "Order the parts");
-    await user.selectOptions(within(dialog).getByLabelText(/for/i), "u1");
-    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+    await user.selectOptions(within(dialog).getByLabelText("For"), "u1");
+    await user.click(within(dialog).getByRole("button", { name: "Save for LeadSimple" }));
 
     const posts = fetchMock.mock.calls.filter((c) => c[1]?.method === "POST").map((c) => JSON.parse(c[1].body));
     expect(posts.map((p) => [p.userId, p.what, p.priority])).toEqual([
@@ -110,12 +110,51 @@ describe("LsTaskDialog", () => {
     ]);
   });
 
+  it("Save & add another saves and stays on the form for the next one", async () => {
+    const onSaved = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <LsTaskDialog propertyId="p1" label="12 Oak Ave" note="Fix the gutter" meetingDate="2026-12-07" today="2026-12-08" onClose={() => {}} onSaved={onSaved} />
+    );
+    const dialog = screen.getByRole("dialog");
+    await within(dialog).findByRole("option", { name: "Pam" });
+    await user.selectOptions(within(dialog).getByLabelText("For"), "u2");
+    await user.click(within(dialog).getByRole("button", { name: "Save & add another" }));
+    // Still the form: text kept, person cleared, what was saved listed.
+    expect(await within(dialog).findByRole("list", { name: "Added for 12 Oak Ave" })).toHaveTextContent("Pam: Fix the gutter");
+    expect(within(dialog).getByLabelText(/what/i)).toHaveValue("Fix the gutter");
+    expect(within(dialog).getByLabelText("For")).toHaveValue("");
+    await user.selectOptions(within(dialog).getByLabelText("For"), "u1");
+    await user.click(within(dialog).getByRole("button", { name: "Save for LeadSimple" }));
+    const list = await screen.findByRole("list", { name: "Added for 12 Oak Ave" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Pam: Fix the gutter", "Jasper: Fix the gutter"]);
+    expect(screen.getByText(/waiting on the LS tasks tab/i)).toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter((c) => c[1]?.method === "POST").map((c) => JSON.parse(c[1].body).userId)).toEqual(["u2", "u1"]);
+    expect(onSaved).toHaveBeenCalledTimes(2);
+  });
+
+  it("no Save & add another when editing a waiting task", async () => {
+    render(
+      <LsTaskDialog
+        propertyId="p1"
+        label="12 Oak Ave"
+        note=""
+        meetingDate="2026-12-07"
+        today="2026-12-08"
+        onClose={() => {}}
+        existing={{ id: 9, what: "x", assigneeId: "u1", dueDate: "2026-12-14", priority: "P2", linkTo: "owner" }}
+      />
+    );
+    await screen.findByRole("option", { name: "Pam" });
+    expect(screen.queryByRole("button", { name: "Save & add another" })).not.toBeInTheDocument();
+  });
+
   it("won't send without a person", async () => {
     const user = userEvent.setup();
     open();
     const dialog = screen.getByRole("dialog");
     await within(dialog).findByRole("option", { name: "Pam" });
-    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+    await user.click(within(dialog).getByRole("button", { name: "Save for LeadSimple" }));
     expect(fetchMock.mock.calls.some((c) => c[1]?.method === "POST")).toBe(false);
     expect(within(dialog).getByText(/pick who/i)).toBeInTheDocument();
   });
@@ -163,7 +202,7 @@ describe("LsTaskDialog — name check and edit", () => {
     await within(dialog).findByRole("option", { name: "Jasper Jed Belen" });
     expect(within(dialog).getByLabelText(/what/i)).toHaveValue("JASPER: check the bills");
     expect(within(dialog).getByLabelText(/due/i)).toHaveValue("2026-12-14");
-    await user.selectOptions(within(dialog).getByLabelText(/for/i), "j");
+    await user.selectOptions(within(dialog).getByLabelText("For"), "j");
     await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
     const call = fetchMock.mock.calls.find((c) => c[1]?.method === "PATCH")!;
     expect(JSON.parse(call[1].body)).toEqual({ id: 9, userId: "j", date: "2026-12-14", priority: "P2", what: "JASPER: check the bills", linkTo: "owner" });
