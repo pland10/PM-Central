@@ -63,6 +63,53 @@ describe("LsTaskDialog", () => {
     expect(localStorage.getItem("pmi.lsTaskUser")).toBe("u2");
   });
 
+  it("adds several tasks for the same house: same or different text, one person each", async () => {
+    const onSaved = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <LsTaskDialog propertyId="p1" label="12 Oak Ave" note="Fix the gutter" meetingDate="2026-12-07" today="2026-12-08" onClose={() => {}} onSaved={onSaved} />
+    );
+    let dialog = screen.getByRole("dialog");
+    await within(dialog).findByRole("option", { name: "Pam" });
+    await user.selectOptions(within(dialog).getByLabelText(/for/i), "u2");
+    await user.click(within(dialog).getByRole("radio", { name: "P1" }));
+    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+    await screen.findByText(/waiting on the LS tasks tab/i);
+
+    // Same text for someone else: the form comes back with everything but the person.
+    await user.click(screen.getByRole("button", { name: "Add another task" }));
+    dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByLabelText(/what/i)).toHaveValue("Fix the gutter");
+    expect(within(dialog).getByLabelText(/for/i)).toHaveValue("");
+    expect(within(dialog).getByRole("radio", { name: "P1" })).toBeChecked();
+    await user.selectOptions(within(dialog).getByLabelText(/for/i), "u1");
+    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+    await screen.findByText(/waiting on the LS tasks tab/i);
+
+    // A different task.
+    await user.click(screen.getByRole("button", { name: "Add another task" }));
+    dialog = screen.getByRole("dialog");
+    await user.clear(within(dialog).getByLabelText(/what/i));
+    await user.type(within(dialog).getByLabelText(/what/i), "Order the parts");
+    await user.selectOptions(within(dialog).getByLabelText(/for/i), "u1");
+    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+
+    const posts = fetchMock.mock.calls.filter((c) => c[1]?.method === "POST").map((c) => JSON.parse(c[1].body));
+    expect(posts.map((p) => [p.userId, p.what, p.priority])).toEqual([
+      ["u2", "Fix the gutter", "P1"],
+      ["u1", "Fix the gutter", "P1"],
+      ["u1", "Order the parts", "P1"],
+    ]);
+    expect(onSaved).toHaveBeenCalledTimes(3);
+    // The saved screen lists everything added for the house this time.
+    const list = await screen.findByRole("list", { name: "Added for 12 Oak Ave" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Pam: Fix the gutter",
+      "Jasper: Fix the gutter",
+      "Jasper: Order the parts",
+    ]);
+  });
+
   it("won't send without a person", async () => {
     const user = userEvent.setup();
     open();
