@@ -13,6 +13,7 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/ls-todo-api", () => ({ listLsUsers: vi.fn(async () => [{ id: "u1", name: "Pam" }]) }));
 vi.mock("@/lib/ls-task-queue-db", () => ({
   enqueueLsTask: vi.fn(async (t: Record<string, unknown>) => ({ id: 1, ...t })),
+  findWaitingDuplicate: vi.fn(async () => null),
   listLsTasks: vi.fn(async () => ({ pending: [{ id: 1 }], done: [] })),
   setLsTaskDone: vi.fn(async (id: number) => ({ id })),
   updateLsTask: vi.fn(async (id: number, t: Record<string, unknown>) => ({ id, ...t })),
@@ -54,6 +55,15 @@ describe("/api/meetings/ls-task", () => {
       meetingDate: "2026-12-07",
       createdBy: "Paul",
     });
+  });
+
+  it("won't queue the same task twice while one is still waiting (same house, person, text)", async () => {
+    vi.mocked(q.findWaitingDuplicate).mockResolvedValueOnce({ id: 9, dueDate: "2026-12-28" } as never);
+    const res = await POST(req("POST", { ...ok, what: "  Fix gutter " }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/already waiting.*Dec 28/i);
+    expect(q.findWaitingDuplicate).toHaveBeenCalledWith("p1", "u1", "Fix gutter");
+    expect(q.enqueueLsTask).not.toHaveBeenCalled();
   });
 
   it("says what's missing", async () => {
