@@ -110,6 +110,19 @@ export async function enqueueLsTask(t: Omit<QueuedTask, "id" | "createdAt" | "do
   return toTask(rows[0]);
 }
 
+// A task still waiting for the same house and person with the same text
+// (case and extra spaces ignored) — so the meeting can't queue it twice.
+export const normalizeTaskText = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+export async function findWaitingDuplicate(propertyId: string, assigneeId: string, what: string): Promise<QueuedTask | null> {
+  await ensure();
+  const rows = await prisma.$queryRaw<Row[]>(Prisma.sql`
+    SELECT ${COLS} FROM ls_task_queue
+    WHERE done_at IS NULL AND property_id = ${propertyId} AND assignee_id = ${assigneeId}
+      AND lower(regexp_replace(btrim(what), '[[:space:]]+', ' ', 'g')) = ${normalizeTaskText(what)}
+    ORDER BY created_at LIMIT 1`);
+  return rows[0] ? toTask(rows[0]) : null;
+}
+
 // Waiting tasks (oldest first) and the ones done in the last 14 days (newest first).
 export async function listLsTasks(): Promise<{ pending: QueuedTask[]; done: QueuedTask[] }> {
   await ensure();
