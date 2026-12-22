@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth/supabase-server";
 import { formatAddress } from "@/lib/format";
 import { parseTodoInput } from "@/lib/ls-todo";
 import { listLsUsers } from "@/lib/ls-todo-api";
-import { deleteLsTask, enqueueLsTask, listLsTasks, setLsTaskDone, updateLsTask } from "@/lib/ls-task-queue-db";
+import { deleteLsTask, enqueueLsTask, findWaitingDuplicate, listLsTasks, setLsTaskDone, updateLsTask } from "@/lib/ls-task-queue-db";
 
 // Monday meeting "+ LS task". LeadSimple's API can't create manual tasks, so
 // tasks wait here (src/lib/ls-task-queue-db.ts) until they're created in
@@ -54,6 +54,15 @@ export async function POST(req: NextRequest) {
     select: { name: true, street1: true, street2: true, city: true, state: true, zip: true },
   });
   if (!p) return NextResponse.json({ error: "Property not found." }, { status: 404 });
+
+  const dup = await findWaitingDuplicate(input.propertyId, input.userId, input.what);
+  if (dup) {
+    const due = new Date(`${dup.dueDate}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    return NextResponse.json(
+      { error: `Already waiting for LeadSimple (due ${due}). Change that one on the LS tasks tab instead.`, duplicateId: dup.id },
+      { status: 409 }
+    );
+  }
 
   const meetingDate = typeof b.meetingDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.meetingDate) ? b.meetingDate : null;
   const task = await enqueueLsTask({
