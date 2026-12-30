@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { formatCurrencyCents } from "@/lib/format";
 import { rentvinePayoutUrl } from "@/lib/externalLinks";
 import {
@@ -44,6 +45,7 @@ export function ManagementDraws({
   // why the To-draw list is empty.
   liveError?: string;
 }) {
+  const router = useRouter();
   const [rows, setRows] = useState<ManagementDrawRow[]>(initialRows);
   const [batches, setBatches] = useState<BatchWithItems[]>(initialBatches);
   const [selecting, setSelecting] = useState(false);
@@ -114,6 +116,9 @@ export function ManagementDraws({
       const saved = typeof data?.bankReference === "string" ? data.bankReference : value.trim();
       setBatches((prev) => prev.map((b) => (b.id === id ? { ...b, bankReference: saved } : b)));
       setRefEdit(null);
+      // Re-sync the server snapshot so navigating away and back doesn't show a
+      // stale (pre-save) Router Cache copy.
+      router.refresh();
     } catch (e) {
       setRefEdit((cur) => (cur && cur.id === id ? { ...cur, busy: false, error: e instanceof Error ? e.message : "Couldn't save." } : cur));
     }
@@ -174,6 +179,9 @@ export function ManagementDraws({
       setSelecting(false);
       setSelected(new Set());
       setNote("");
+      // Re-sync the server snapshot so navigating away and back doesn't show a
+      // stale (pre-batch) Router Cache copy.
+      router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't lock the batch.");
     } finally {
@@ -206,6 +214,9 @@ export function ManagementDraws({
       );
       // The payment returns to the To-draw list (if it's still in the window).
       setRows((prev) => prev.map((r) => (r.payoutId === payoutId ? { ...r, batched: false, batchId: null, batchedAt: null } : r)));
+      // Re-sync the server snapshot so navigating away and back doesn't show a
+      // stale Router Cache copy.
+      router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't remove it.");
     }
@@ -232,6 +243,9 @@ export function ManagementDraws({
         const data = await res.json().catch(() => ({}));
         throw new Error(`${typeof data?.error === "string" ? data.error : "Couldn't confirm"} (${res.status})`);
       }
+      // Re-sync the server snapshot so navigating away and back doesn't show a
+      // stale (pre-confirm) Router Cache copy.
+      router.refresh();
     } catch (e) {
       setBatches((prev) => prev.map((b) => (b.id === batchId ? { ...b, confirmed: false, confirmedAt: null, bankReference: "" } : b)));
       setBankRef(bankReference);
