@@ -12,10 +12,13 @@ describe("isRentCategory", () => {
 });
 
 describe("depositNoticeKind", () => {
-  it("knows Rent and Owner Contribution, nothing else", () => {
+  it("knows Rent, Owner Contribution and Squatter Watch Management Fee, nothing else", () => {
     expect(depositNoticeKind("Rent")).toBe("rent");
     expect(depositNoticeKind(" owner contribution ")).toBe("owner");
     expect(depositNoticeKind("Owner Contributions")).toBe("owner");
+    expect(depositNoticeKind("Squatter Watch Management Fee")).toBe("squatter");
+    expect(depositNoticeKind(" squatter watch management fee ")).toBe("squatter");
+    expect(depositNoticeKind("Squatter Watch")).toBeNull();
     expect(depositNoticeKind("Owner Draw")).toBeNull();
     expect(depositNoticeKind(null)).toBeNull();
   });
@@ -27,6 +30,9 @@ describe("depositNote", () => {
       "Owner contribution was deposited for 12 Main St ($1,000.00 on Dec 11)."
     );
     expect(depositNote("rent", { property: "12 Main St", amount: -1000, date: null })).toBe("Rent was deposited for 12 Main St ($1,000.00).");
+    expect(depositNote("squatter", { property: "12 Main St", amount: -300, date: "2026-12-11" })).toBe(
+      "Squatter Watch management fee was deposited for 12 Main St ($300.00 on Dec 11)."
+    );
   });
 });
 

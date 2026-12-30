@@ -62,7 +62,7 @@ export async function claimRentNotice(transactionId: string): Promise<DepositKin
     UPDATE plaid_transactions SET rent_notice_at = now()
     WHERE transaction_id = ${transactionId}
       AND rent_notice_at IS NULL
-      AND lower(btrim(coalesce(category_override, ''))) IN (${RENT_CATEGORY}, 'owner contribution', 'owner contributions')
+      AND lower(btrim(coalesce(category_override, ''))) IN (${RENT_CATEGORY}, 'owner contribution', 'owner contributions', 'squatter watch management fee')
       AND coalesce(property_external_id, '') <> ''
       AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = plaid_transactions.transaction_id)
     RETURNING category_override AS category`);

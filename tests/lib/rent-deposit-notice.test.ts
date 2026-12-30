@@ -75,4 +75,13 @@ describe("sendRentNotice", () => {
     expect(mail.to).toEqual(["jr@pmi.com", "pam@pmi.com"]);
     expect(mail.subject).toBe("Owner contribution deposited · 1 Main St · Huntington · $2,500.00");
   });
+
+  it("sends the same kind of note and email for a Squatter Watch Management Fee", async () => {
+    vi.mocked(db.claimRentNotice).mockResolvedValue("squatter");
+    const note = await sendRentNotice("t1", "https://pmilighthouse.app", { email: "paul@pmi.com" });
+    expect(note?.body).toBe("Squatter Watch management fee was deposited for 1 Main St · Huntington ($2,500.00 on Dec 1).");
+    const mail = vi.mocked(sendEmail).mock.calls[0][0];
+    expect(mail.to).toEqual(["jr@pmi.com", "pam@pmi.com"]);
+    expect(mail.subject).toBe("Squatter Watch management fee deposited · 1 Main St · Huntington · $2,500.00");
+  });
 });

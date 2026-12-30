@@ -23,16 +23,21 @@ function shortDate(iso: string | null): string {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-// Categories that send the deposit notice: Rent, and Owner Contribution
-// (singular or plural, any case).
-export type DepositKind = "rent" | "owner";
-export const DEPOSIT_LABEL: Record<DepositKind, string> = { rent: "Rent", owner: "Owner contribution" };
+// Categories that send the deposit notice: Rent, Owner Contribution (singular
+// or plural), and Squatter Watch Management Fee — any case.
+export type DepositKind = "rent" | "owner" | "squatter";
+export const DEPOSIT_LABEL: Record<DepositKind, string> = {
+  rent: "Rent",
+  owner: "Owner contribution",
+  squatter: "Squatter Watch management fee",
+};
 
 export function depositNoticeKind(name: unknown): DepositKind | null {
   if (typeof name !== "string") return null;
   const n = name.trim().toLowerCase();
   if (n === RENT_CATEGORY) return "rent";
   if (n === "owner contribution" || n === "owner contributions") return "owner";
+  if (n === "squatter watch management fee") return "squatter";
   return null;
 }
 
