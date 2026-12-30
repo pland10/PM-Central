@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ManagementDraws } from "@/app/(app)/accounting/ManagementDraws";
 import type { ManagementDrawRow, BatchWithItems } from "@/lib/payout-batches";
 
+// The component calls useRouter().refresh() after each successful write to
+// re-sync the server snapshot; stub it so it works outside an App Router.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 const rows: ManagementDrawRow[] = [
   { payoutId: "a", bankAccount: "Residential Trust", date: "2026-08-10", payee: "PMI Lighthouse", payeeType: "Manager", method: "eCheck (ACH)", checkNumber: "", memo: "Mgmt fees", amount: 100, batched: false, batchId: null, batchedAt: null },
   { payoutId: "b", bankAccount: "Security Deposit", date: "2026-08-11", payee: "PMI Lighthouse Reimbursable", payeeType: "Vendor", method: "Check", checkNumber: "31", memo: "Reimb", amount: 50, batched: false, batchId: null, batchedAt: null },
